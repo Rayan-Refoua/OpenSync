@@ -1,4 +1,5 @@
 import { setupAttention } from "./attention.js";
+import { setupAccelerator } from "./accelerator.js";
 import { setupWorkstation } from "./workstation.js";
 import { setupSourceReview } from "./source-review.js";
 import { setupMatchReview } from "./match-review.js";
@@ -1274,6 +1275,7 @@ const workstation = setupWorkstation({
 });
 const matchReview = setupMatchReview({state, api, stop: stopPlayback, setProject, inspect, pan, message});
 setupAttention({state, api, action, setProject, inspect, pan, seek, message, stop: stopPlayback, matchReview, scrollToTrack: (track) => { $("scroller").scrollTop = trackRow(track) * ROW; }});
+setupAccelerator({state, api, stop: stopPlayback});
 window.runtime?.OnFileDrop?.((_x, _y, paths) => {
   action(async () => setProject(await api().OpenDroppedProject(paths)));
 }, false);

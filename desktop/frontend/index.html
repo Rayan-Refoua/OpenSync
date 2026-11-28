@@ -59,7 +59,7 @@
         </section>
         <section class="workflowStep" data-step="review" aria-label="Review">
           <span class="stepLabel">3 · Review</span>
-          <div class="stepActions" id="reviewActions"><button id="openMatchReview" disabled>Review matches</button><button id="retrySelected" disabled>Retry selected clips</button></div>
+          <div class="stepActions" id="reviewActions"><button id="openMatchReview" disabled>Review matches</button><button id="retrySelected" disabled>Retry selected clips</button><button id="openAccelerator" title="Download the GPU review tool and compare competing offsets"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M9 1 3 9h4l-1 6 7-8H9z"/></svg> GPU review</button></div>
         </section>
         <section class="workflowStep" data-step="export" aria-label="Export">
           <span class="stepLabel">4 · Export</span>
@@ -673,6 +673,18 @@
       <h3 id="settingHelpGuide"></h3>
       <ul id="settingHelpList"></ul>
       <form method="dialog" class="dialogActions"><button autofocus>Close</button></form>
+    </dialog>
+    <dialog id="acceleratorDialog" aria-labelledby="acceleratorTitle">
+      <h2 id="acceleratorTitle">GPU review</h2>
+      <p id="acceleratorState" aria-live="polite"></p>
+      <p>Compare saved provisional offsets with other positions in the same recording. Review scores leave your placements unchanged.</p>
+      <div id="acceleratorResults"></div>
+      <div class="dialogActions">
+        <button id="acceleratorCancel" hidden>Cancel operation</button>
+        <button id="acceleratorDownload">Download accelerator</button>
+        <button id="acceleratorAnalyze" class="primary">Analyze saved placements</button>
+        <button id="acceleratorClose">Close</button>
+      </div>
     </dialog>
     <script type="module" src="app.js"></script>
   </body>

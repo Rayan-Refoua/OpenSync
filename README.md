@@ -158,6 +158,8 @@ For implementation details, see [Native Go migration](docs/NATIVE-GO-MIGRATION.m
 
 ## Windows desktop workstation
 
+The optional [GPU review tool](docs/guide/gpu-review.md) is available through a separate GitHub Release download. Use it to compare provisional offsets in a saved project. The standard app and CLI work without the accelerator.
+
 The desktop provides a graphical environment for synchronization and review.
 
 Current functionality includes:

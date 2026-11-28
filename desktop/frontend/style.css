@@ -1131,6 +1131,25 @@ header:has(.workflow) { height: auto; padding-block: 7px; }
 .changedSetting > .resetSetting { color: #ffad63; }
 [data-settings="sync"] > .settingWithHelp { justify-content: start; margin-bottom: 12px; }
 [data-settings="sync"] > .settingWithHelp > label { flex: initial; }
+#acceleratorDialog {
+  width: min(950px, 92vw);
+  max-height: 85vh;
+  color: var(--text);
+  background: #1a2028;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+#acceleratorDialog::backdrop { background: #05090dbb; }
+#acceleratorDialog h2 { margin: 0; }
+#acceleratorResults { overflow: auto; max-height: 48vh; }
+#acceleratorResults table { width: 100%; border-collapse: collapse; }
+#acceleratorResults th, #acceleratorResults td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+#acceleratorResults td:nth-child(n+3) { font-family: var(--mono, monospace); text-align: right; }
+#openAccelerator svg { vertical-align: text-bottom; }
 #settingHelpDialog {
   width: min(490px, 90vw); padding: 18px; border: 1px solid #52768a;
   border-radius: 3px; background: #1b222a; color: var(--text);

@@ -46,10 +46,13 @@ func main() {
 			"Caching is OFF by default. --cache explicitly retains analysis; --resume explicitly reuses it.\n" +
 			"Folders are scanned recursively. Originals are never copied. Unresolved clips are appended.\n" +
 			"Use sync --help or export --help for options.\n" +
+			"Use accelerator --help for the optional Windows GPU review tool.\n" +
 			"Research commands and benchmark remain available for development.")
 		return
 	case len(os.Args) >= 2 && os.Args[1] == "export":
 		err = autosync.NativeExportCommand(os.Args[2:])
+	case len(os.Args) >= 2 && os.Args[1] == "accelerator":
+		err = acceleratorCommand(ctx, os.Args[2:])
 	case len(os.Args) >= 2 && os.Args[1] == "audit-import":
 		err = autosync.Run(ctx, os.Args[1:])
 	case len(os.Args) >= 2 && os.Args[1] == "revise":

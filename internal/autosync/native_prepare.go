@@ -54,6 +54,9 @@ func mediaPathLess(a, b string) bool {
 	return len(left) < len(right)
 }
 
+// FFmpegPath resolves the bundled FFmpeg or the configured system executable.
+func FFmpegPath() (string, error) { return mediaTool("ffmpeg") }
+
 func mediaTool(name string) (string, error) {
 	if exe, err := os.Executable(); err == nil {
 		for _, suffix := range []string{".exe", ""} {
