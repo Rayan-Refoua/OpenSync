@@ -20,10 +20,6 @@ func (a *App) RetryClips(options autosync.RetryOptions) (retryResult, error) {
 	})
 }
 
-func (a *App) VerifyReviewMatches() (retryResult, error) {
-	return a.runMatchRevision("Verify matches with waveform", autosync.VerifyReviewWaveforms)
-}
-
 func (a *App) runMatchRevision(stage string, work func(context.Context, string) (string, int, error)) (result retryResult, err error) {
 	a.mu.Lock()
 	p := a.media.Project()

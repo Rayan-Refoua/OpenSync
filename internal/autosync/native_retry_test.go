@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"opensync/internal/researchmatch"
 )
 
 func TestTargetedRetryRequiresReviewBeforePlacement(t *testing.T) {
@@ -37,6 +39,44 @@ func TestTargetedRetryRequiresReviewBeforePlacement(t *testing.T) {
 	if err := saveNativeProject(base, "retry fixture", records, edges, layout, graph); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("saved distributed lead between disconnected recordings", func(t *testing.T) {
+		deferred := filepath.Join(t.TempDir(), "OpenSync.opensync")
+		layout, graph, err := nativeSolve(records, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		graph["analysis_policy"] = AnalysisSettings{LateRefinement: "deferred"}
+		graph["candidate_discovery"] = NativeDistributedReport{Pairs: []NativeDistributedPair{{
+			Reference: 0, Query: 2,
+			DistributedResult: researchmatch.DistributedResult{Peaks: []researchmatch.DistributedPeak{{Offset: 32, Score: .5}}},
+		}}}
+		if err := saveNativeProject(deferred, "deferred fixture", records, nil, layout, graph); err != nil {
+			t.Fatal(err)
+		}
+		ref := 0
+		next, n, err := RetryRecordings(context.Background(), deferred, RetryOptions{Clips: []int{2}, Reference: &ref})
+		if err != nil || n != 1 {
+			t.Fatalf("found %d saved leads: %v", n, err)
+		}
+		before, err := LoadNativeProject(deferred)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := LoadNativeProject(next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(before.Data.Models, after.Data.Models) {
+			t.Fatal("refining a saved lead changed the placement")
+		}
+		candidates := ManualCandidates(after.Data)
+		if len(candidates) != 1 || candidates[0].Status != "retry_timing_review_required" || math.Abs(candidates[0].Shift-32) > .01 {
+			t.Fatalf("unexpected reviewed leads: %+v", candidates)
+		}
+		if _, n, err = RetryRecordings(context.Background(), next, RetryOptions{Clips: []int{2}, Reference: &ref}); err != nil || n != 0 {
+			t.Fatalf("repeat retry ran an already-completed lead: %d %v", n, err)
+		}
+	})
 	ref := 0
 	revision, count, err := RetryRecordings(context.Background(), base, RetryOptions{Clips: []int{2}, Reference: &ref})
 	if err != nil || count == 0 {

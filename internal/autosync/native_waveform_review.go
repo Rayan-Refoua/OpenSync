@@ -16,22 +16,28 @@ type waveformReviewEvidence struct {
 // VerifyReviewWaveforms proposes a single revision for pending candidates
 // whose placement is corroborated by the waveform and withheld windows.
 func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error) {
-	path, err := filepath.Abs(path)
+	draft, err := OpenManualReviewDraft(path)
 	if err != nil {
 		return "", 0, err
 	}
-	project, err := LoadNativeProject(path)
-	if err != nil {
+	count, err := draft.VerifyWaveforms(ctx)
+	if err != nil || count == 0 {
 		return "", 0, err
 	}
+	revision, err := draft.Save(fmt.Sprintf("Waveform review · %d placements", count))
+	return revision, count, err
+}
+
+func (d *ManualReviewDraft) VerifyWaveforms(ctx context.Context) (int, error) {
+	project := &NativeProject{Data: d.state.data}
 	records := project.Data.Records
 	ledger, err := projectLedger(project)
 	if err != nil {
-		return "", 0, err
+		return 0, err
 	}
 	blocked, rejected, err := reviewBlocked(records, ledger)
 	if err != nil {
-		return "", 0, err
+		return 0, err
 	}
 
 	models := map[int]TimeModel{}
@@ -41,10 +47,23 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 	decisions, _ := project.Data.Graph["manual_candidate_decisions"].(map[string]any)
 	var candidates []ManualCandidate
 	unavailable := map[int]bool{}
+	// A local waveform check can re-confirm either repeated occurrence.
+	// Keep these decisions manual when reference coverage cannot distinguish them.
+	var eventDecisions []struct {
+		Recording int
+		Reason    string
+	}
+	raw, _ := json.Marshal(project.Data.Graph["event_decisions"])
+	_ = json.Unmarshal(raw, &eventDecisions)
+	for _, decision := range eventDecisions {
+		if decision.Reason == competingEventCoverageReason {
+			unavailable[decision.Recording] = true
+		}
+	}
 	actionable := map[int]bool{}
 	all := ManualCandidates(project.Data)
 	for _, c := range all {
-		if !c.AuditOnly && decisions[c.ID] == nil && c.CanAccept && models[c.Reference].Resolved && !blocked[c.Query] {
+		if !c.AuditOnly && decisions[c.ID] == nil && c.CanAccept && models[c.Reference].Resolved && !blocked[c.Query] && !unavailable[c.Query] {
 			actionable[c.Query] = true
 		}
 	}
@@ -60,7 +79,7 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 		candidates = append(candidates, c)
 	}
 	if len(candidates) == 0 {
-		return "", 0, nil
+		return 0, nil
 	}
 
 	workspace := &nativeWorkspace{data: map[string][]byte{}, limit: 512 << 20, audio: newDirectAudio()}
@@ -73,7 +92,7 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 	byPair := map[*CandidateEvidence]ManualCandidate{}
 	for i, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
-			return "", 0, err
+			return 0, err
 		}
 		if unavailable[candidate.Query] {
 			continue
@@ -88,13 +107,13 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 		}
 		fit, err := analyzer.assessCandidate(candidate.Reference, candidate.Query, prior)
 		if err != nil {
-			return "", 0, err
+			return 0, err
 		}
 		if fit.Status != "acoustically_supported_not_certified" {
 			prior.VerificationWindow, prior.VerificationMaxWindows = 1.25, 7
 			fit, err = analyzer.assessCandidate(candidate.Reference, candidate.Query, prior)
 			if err != nil {
-				return "", 0, err
+				return 0, err
 			}
 		}
 		if fit.Status != "acoustically_supported_not_certified" {
@@ -109,9 +128,9 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 		byPair[fit] = candidate
 		checkedEdges = append(checkedEdges, &PairEvidence{Reference: candidate.Reference, Query: candidate.Query, Selected: fit})
 	}
-	verified, err := analyzer.validateEdges(checkedEdges, filepath.Dir(path), "waveform-review-")
+	verified, err := analyzer.validateEdges(checkedEdges, filepath.Dir(d.parent), "waveform-review-")
 	if err != nil {
-		return "", 0, err
+		return 0, err
 	}
 
 	type result struct {
@@ -147,13 +166,7 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 		order = append(order, c.Query)
 	}
 
-	var content struct {
-		Models []map[string]any `json:"timing_models"`
-		Graph  map[string]any   `json:"graph"`
-	}
-	if err := json.Unmarshal(project.Payload, &content); err != nil {
-		return "", 0, err
-	}
+	next := d.state
 	count := 0
 	for _, q := range order {
 		if unavailable[q] {
@@ -163,34 +176,22 @@ func VerifyReviewWaveforms(ctx context.Context, path string) (string, int, error
 		if overlapsExclusiveSource(records, models, q, choice.start) {
 			continue
 		}
-		proofs, _ := content.Graph["automatic_waveform_matches"].(map[string]any)
-		if proofs == nil {
-			proofs = map[string]any{}
-		}
-		proofs[choice.candidate.ID] = choice.evidence
-		content.Graph["automatic_waveform_matches"] = proofs
-		payload, err := json.Marshal(map[string]any{"recordings": records, "timing_models": content.Models, "graph": content.Graph})
+		next, err = next.apply(choice.candidate.ID, true, true, &choice.evidence)
 		if err != nil {
-			return "", 0, err
-		}
-		var data NativePayload
-		if err := json.Unmarshal(payload, &data); err != nil {
-			return "", 0, err
-		}
-		content.Models, content.Graph, _, err = reviewCandidate(&NativeProject{Payload: payload, Data: data}, choice.candidate.ID, true)
-		if err != nil {
-			return "", 0, err
+			return 0, err
 		}
 		models[q] = TimeModel{Recording: q, Resolved: true, Offset: choice.start, Rate: models[choice.candidate.Reference].Rate}
 		count++
 	}
 	if count == 0 {
-		return "", 0, nil
+		return 0, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return "", 0, err
+		return 0, err
 	}
-	return saveMatchRevision(path, project, fmt.Sprintf("Waveform review · %d placements", count), content.Models, content.Graph, count)
+	d.undo = append(d.undo, d.state)
+	d.state = next
+	return count, nil
 }
 
 func overlapsExclusiveSource(records []MediaRecord, models map[int]TimeModel, q int, start float64) bool {

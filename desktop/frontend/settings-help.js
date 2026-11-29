@@ -15,6 +15,10 @@ const descriptions = {
     "Controls how many acoustic windows are measured to check a timing model. Both options use the same audio sampling and separate model fitting, selection, and audit regions.",
     "Adaptive starts with a smaller set on strong, long, single-offset relationships. Weak evidence, suspected drift, and competing offsets use the dense schedule.",
   ],
+  lateRefinement: [
+    "Controls when the engine fits timing models for candidates found by distributed recovery.",
+    "Full pass checks recovery candidates during synchronization. Defer retains the leads for targeted Retry and can leave additional clips unresolved until review.",
+  ],
   globalTiming: [
     "Allows a joint clock and offset fit to refine the final timeline when independent audio windows show lower timing error.",
     "Enable for a controlled comparison on overlapping continuous recordings. The reference clock, nonlinear timing, and conflicting evidence are protected by placement guards. Leave off for the established production solver.",
@@ -88,8 +92,8 @@ const descriptions = {
     "Try 4096 MiB on a workstation with RAM to spare if long jobs repeatedly need audio windows. Lower it when editing software is open. Too low can cause extra reads, while too high can make Windows page memory to disk.",
   ],
   workers: [
-    "Caps CPU concurrency for engine work. Disk reads have their own limits.",
-    "Try 8 workers while editing on a 16-thread machine. Increase it when other apps are idle. Too many workers can compete for memory bandwidth or make the workstation less responsive.",
+    "Use 0 (Automatic) to let synchronization use all logical cores available to OpenSync. Disk reads and analysis memory have separate limits.",
+    "Set a positive number to reserve CPU capacity for other apps. For example, use 8 workers on a 16-thread workstation when editing alongside a sync job.",
   ],
   background: [
     "Controls how aggressively the workstation prepares visualization data away from the foreground.",
@@ -142,6 +146,10 @@ const optionGuides = {
     auto: "Use routinely. Automatic uses dense timing for small workloads and tries sparse timing on expensive workloads only where independent holdout evidence already supports the offset.",
     dense: "Use for production, critical reviews, and projects with intermittent timing changes. Measures the complete set of timing windows.",
     adaptive: "Try on long, continuous recordings with clear shared audio. A sparse pass can miss a brief timing change between sampled windows. Use Dense if that risk matters.",
+  },
+  lateRefinement: {
+    full: "Use when the synchronized project should include all automatically recoverable placements in one run.",
+    deferred: "Use when you want a faster first timeline and plan to inspect specific unresolved recordings.",
   },
   readMode: {
     auto: "Use routinely. Compatible MP4/MOV files on confirmed SSDs can use direct audio reads, with the standard input path available for other sources.",

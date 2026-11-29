@@ -1,21 +1,33 @@
 package autosync
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
 )
 
+type TimingReviewCheck struct {
+	Code      string  `json:"code"`
+	Measured  float64 `json:"measured"`
+	Threshold float64 `json:"threshold"`
+}
+
 type ManualCandidate struct {
-	AuditOnly bool    `json:"auditOnly,omitempty"`
-	ID        string  `json:"id"`
-	Reference int     `json:"reference"`
-	Query     int     `json:"query"`
-	Shift     float64 `json:"shift"` // Reference media time minus query media time.
-	Status    string  `json:"status"`
-	CanAccept bool    `json:"canAccept"`
+	AuditOnly     bool                `json:"auditOnly,omitempty"`
+	ID            string              `json:"id"`
+	Reference     int                 `json:"reference"`
+	Query         int                 `json:"query"`
+	Shift         float64             `json:"shift"` // Reference media time minus query media time.
+	Status        string              `json:"status"`
+	CanAccept     bool                `json:"canAccept"`
+	TimingChecks  []TimingReviewCheck `json:"timingChecks,omitempty"`
+	TimingTuning  []TimingReviewCheck `json:"timingTuning,omitempty"`
+	TimingAudit   *ModelJudgment      `json:"timingAudit,omitempty"`
+	BatchCanPlace bool                `json:"batchCanPlace,omitempty"`
 }
 
 // Reapply choices against the new solution so an accepted clip follows its
@@ -71,7 +83,12 @@ func ManualCandidates(p NativePayload) []ManualCandidate {
 			Prior struct {
 				Offset *float64
 			}
-			Status string
+			Status          string
+			TimingChecks    []TimingReviewCheck `json:"timing_checks"`
+			TimingTuning    []TimingReviewCheck `json:"timing_tuning"`
+			AuditResult     *ModelJudgment      `json:"audit_result"`
+			TimingModelKind string              `json:"timing_model_kind"`
+			FittedOffset    *float64            `json:"fitted_offset"`
 		}
 	}
 	raw, _ := json.Marshal(p.Graph["unresolved_timing_hypotheses"])
@@ -99,6 +116,15 @@ func ManualCandidates(p NativePayload) []ManualCandidate {
 					r, q, offset = q, r, -offset
 				}
 				id := fmt.Sprintf("%d:%d:%.9f", r, q, offset)
+				// Keep the candidate identity based on its original lead. A
+				// confirmed constant model supplies the position to audition.
+				auditedConstant := h.FittedOffset != nil && h.TimingModelKind == "constant" && h.AuditResult != nil && h.AuditResult.Passes
+				if auditedConstant {
+					offset = *h.FittedOffset + reference.AudioOrigin - query.AudioOrigin
+					if reversed {
+						offset = -offset
+					}
+				}
 				pending := reversed == preferredReverse && (reviewPlacementOpen(reference) || reviewPlacementOpen(query))
 				if seen[id] || (!pending && decisions[id] == nil) ||
 					math.Min(p.Records[q].Duration, p.Records[r].Duration-offset)-math.Max(0, -offset) < .25 {
@@ -107,7 +133,9 @@ func ManualCandidates(p NativePayload) []ManualCandidate {
 				seen[id] = true
 				canAccept := reviewPlacementOpen(models[q]) && !strings.HasPrefix(models[r].Status, "provisional_") &&
 					models[q].ComponentSize == 1 && (models[r].Resolved || models[q].TimingBasis != "manual_local_audio_review")
-				result = append(result, ManualCandidate{ID: id, Reference: r, Query: q, Shift: offset, Status: h.Status, CanAccept: canAccept})
+				result = append(result, ManualCandidate{ID: id, Reference: r, Query: q, Shift: offset, Status: h.Status, CanAccept: canAccept,
+					TimingChecks: h.TimingChecks, TimingTuning: h.TimingTuning, TimingAudit: h.AuditResult,
+					BatchCanPlace: canAccept && auditedConstant})
 			}
 		}
 	}
@@ -175,16 +203,6 @@ func ManualCandidates(p NativePayload) []ManualCandidate {
 }
 
 func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any, map[string]any, string, error) {
-	var candidate *ManualCandidate
-	for _, c := range ManualCandidates(p.Data) {
-		if c.ID == id {
-			candidate = &c
-			break
-		}
-	}
-	if candidate == nil || candidate.AuditOnly {
-		return nil, nil, "", fmt.Errorf("candidate is no longer available")
-	}
 	payload, err := rawObject(p.Payload)
 	if err != nil {
 		return nil, nil, "", err
@@ -194,13 +212,41 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 		models = append(models, entry.(map[string]any))
 	}
 	graph := payload["graph"].(map[string]any)
+	label, err := applyReviewCandidate(p, models, graph, id, accept, true)
+	return models, graph, label, err
+}
+
+func reviewModelMaps(p *NativeProject) ([]map[string]any, error) {
+	var payload struct {
+		Models []map[string]any `json:"timing_models"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(p.Payload))
+	decoder.UseNumber()
+	err := decoder.Decode(&payload)
+	return payload.Models, err
+}
+
+// The caller owns the model slice and top-level graph. Clone edited entries
+// so earlier snapshots can share the immutable evidence and untouched models.
+func applyReviewCandidate(p *NativeProject, models []map[string]any, graph map[string]any, id string, accept, place bool) (string, error) {
+	var candidate *ManualCandidate
+	for _, c := range ManualCandidates(p.Data) {
+		if c.ID == id {
+			candidate = &c
+			break
+		}
+	}
+	if candidate == nil || candidate.AuditOnly {
+		return "", fmt.Errorf("candidate is no longer available")
+	}
 	decisions, _ := graph["manual_candidate_decisions"].(map[string]any)
+	decisions = maps.Clone(decisions)
 	if decisions == nil {
 		decisions = map[string]any{}
 	}
 	graph["manual_candidate_decisions"] = decisions
 	if decisions[id] != nil {
-		return nil, nil, "", fmt.Errorf("candidate was already reviewed; undo the revision to review it again")
+		return "", fmt.Errorf("candidate was already reviewed; undo the revision to review it again")
 	}
 	if candidate.Status == "chronology_waveform_candidate" {
 		r, q := candidate.Reference, candidate.Query
@@ -210,7 +256,7 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 		}
 		offset := candidate.Shift - origins[r] + origins[q]
 		hypotheses, _ := graph["unresolved_timing_hypotheses"].([]any)
-		graph["unresolved_timing_hypotheses"] = append(hypotheses, map[string]any{
+		graph["unresolved_timing_hypotheses"] = append(append([]any(nil), hypotheses...), map[string]any{
 			"reference": r, "query": q, "hypotheses": []map[string]any{
 				{"prior": map[string]any{"offset": offset}, "status": candidate.Status},
 			},
@@ -221,15 +267,15 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 	if accept {
 		ledger, err := projectLedger(p)
 		if err != nil {
-			return nil, nil, "", err
+			return "", err
 		}
 		blocked, pairs, err := reviewBlocked(p.Data.Records, ledger)
 		if err != nil {
-			return nil, nil, "", err
+			return "", err
 		}
 		r, q := candidate.Reference, candidate.Query
 		if blocked[r] || blocked[q] || pairs[orderedReviewPair(p.Data.Records[r].ID, p.Data.Records[q].ID)] {
-			return nil, nil, "", fmt.Errorf("restore the rejected recording or relationship before accepting this candidate")
+			return "", fmt.Errorf("restore the rejected recording or relationship before accepting this candidate")
 		}
 		var anchor, target TimeModel
 		for _, m := range p.Data.Models {
@@ -240,9 +286,9 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 				target = m
 			}
 		}
-		if !candidate.CanAccept {
+		if !candidate.CanAccept || !place {
 			decisions[id] = "confirmed"
-			return models, graph, "Confirm match · " + p.Data.Records[q].Name, nil
+			return "Confirm match · " + p.Data.Records[q].Name, nil
 		}
 		shift := candidate.Shift
 		status, basis := "manually_accepted", "manual_audio_review"
@@ -267,10 +313,12 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 			}
 		}
 		knots = append(knots, TimePoint{length, point(length)})
-		for _, m := range models {
+		for i, m := range models {
 			if int(number(m["recording"])) != q {
 				continue
 			}
+			m = maps.Clone(m)
+			models[i] = m
 			analysis := append([]TimePoint(nil), knots...)
 			for i := range analysis {
 				analysis[i][0] -= target.AudioOrigin
@@ -287,7 +335,7 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 			delete(m, "placement_uncertainty_seconds")
 		}
 		if !anchor.Resolved && target.Component != anchor.Component {
-			groups := graph["components"].([]any)
+			groups := append([]any(nil), graph["components"].([]any)...)
 			old := groups[target.Component-1].([]any)
 			kept := make([]any, 0, len(old))
 			for _, index := range old {
@@ -296,10 +344,17 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 				}
 			}
 			groups[target.Component-1] = kept
-			groups[anchor.Component-1] = append(groups[anchor.Component-1].([]any), q)
-			for _, m := range models {
+			groups[anchor.Component-1] = append(append([]any(nil), groups[anchor.Component-1].([]any)...), q)
+			graph["components"] = groups
+			for i, m := range models {
 				component := int(number(m["component"]))
-				if int(number(m["recording"])) == q {
+				isQuery := int(number(m["recording"])) == q
+				if !isQuery && component != anchor.Component && component != target.Component {
+					continue
+				}
+				m = maps.Clone(m)
+				models[i] = m
+				if isQuery {
 					component = anchor.Component
 					m["component"] = component
 					m["time_domain"] = fmt.Sprintf("component-%d", component)
@@ -310,7 +365,7 @@ func reviewCandidate(p *NativeProject, id string, accept bool) ([]map[string]any
 		decisions[id] = "accepted"
 		label = "Accept candidate"
 	}
-	return models, graph, label + " · " + p.Data.Records[candidate.Query].Name, nil
+	return label + " · " + p.Data.Records[candidate.Query].Name, nil
 }
 
 func reviewPlacementOpen(model TimeModel) bool {

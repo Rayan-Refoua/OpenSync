@@ -14,6 +14,8 @@ The public synchronization pipeline runs in Go. Its exact sequence depends on se
 
 Discovery, support, and validation describe different levels of evidence. A repeated sound can make several offsets attractive, while graph consistency can still reflect a shared error. Independent observations and competing explanations matter.
 
+When recorder coverage differs between two supported occurrences, OpenSync checks which references could observe the relevant regions at both positions. If the apparent winner loses its advantage after that check, the competing offsets stay available for manual Match Review. Local waveform verification alone cannot settle those ties.
+
 The implementation starts in `internal/autosync/native_pipeline.go`. Historical design notes and detailed algorithms are listed in the [documentation reference](./reference.md).
 
 ## Landmark discovery
@@ -29,6 +31,10 @@ Choose **Synchronize settings → Timing profiles** or pass `--timing-profiles a
 Adaptive is experimental. It tries 25 windows spread across an overlap of at least three minutes when a single strong timing prior survives and predicts a nearly constant offset. All sampled windows must agree to within 8 ms of a constant model, and the model must agree with the prior within 8 ms. If a window is weak, absent, or contradictory, OpenSync fills in the original dense schedule and reuses the windows already measured. Custom verification thresholds and competing priors use the dense schedule.
 
 Both modes use the same PCM and keep fitting, model selection, and audit windows separate. An isolated timing change between sampled windows can escape an adaptive pass. Choose Dense when intermittent timing changes are a concern.
+
+**Advanced → Late recovery refinement** controls when the final timing pass runs. **Full pass during sync** is the default and is equivalent to CLI `--late-refinement full`. **Defer to selected clip review** (`--late-refinement deferred`) skips that pass and keeps its discovery leads. Use **Retry selected clips** to refine stored offsets, including leads between disconnected groups. On a deferred project, **Broader search** starts unchecked. Turn it on to search for additional candidates as well. Changes from a retry are saved as review proposals.
+
+When the full pass adds a candidate to a recording pair, it reuses measurements already completed for unchanged candidates in the same run. The new candidate still gets its own timing checks. The run profile reports this reuse as `reused_timing_candidates`.
 
 ## Distributed recovery coverage
 

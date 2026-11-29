@@ -126,7 +126,15 @@ func (a *App) SolutionHistory() ([]SolutionHistoryItem, error) {
 	return result, nil
 }
 
-func (a *App) ExportProjectXML() (output string, err error) {
+func (a *App) ExportProjectXML() (string, error) {
+	return a.exportProjectTimeline("premiere", "Premiere XML", "OpenSync.xml")
+}
+
+func (a *App) ExportProjectOTIO() (string, error) {
+	return a.exportProjectTimeline("otio", "OpenTimelineIO", "OpenSync.otio")
+}
+
+func (a *App) exportProjectTimeline(format, label, filename string) (output string, err error) {
 	a.mu.Lock()
 	busy := a.running
 	a.mu.Unlock()
@@ -137,7 +145,7 @@ func (a *App) ExportProjectXML() (output string, err error) {
 	if p == nil || p.Path == "" {
 		return "", fmt.Errorf("open a saved project first")
 	}
-	root, err := wr.OpenDirectoryDialog(a.ctx, wr.OpenDialogOptions{Title: "Choose parent folder for a new Premiere export"})
+	root, err := wr.OpenDirectoryDialog(a.ctx, wr.OpenDialogOptions{Title: "Choose parent folder for a new " + label + " export"})
 	if err != nil || root == "" {
 		return "", err
 	}
@@ -149,7 +157,7 @@ func (a *App) ExportProjectXML() (output string, err error) {
 	}
 	a.running = true
 	a.outcome = "running"
-	a.stage = "Exporting Premiere XML"
+	a.stage = "Exporting " + label
 	a.stageStarted = time.Now()
 	a.mu.Unlock()
 	defer func() {
@@ -171,12 +179,12 @@ func (a *App) ExportProjectXML() (output string, err error) {
 	if settings.MaxResidualMS == 0 {
 		settings.MaxResidualMS = 150
 	}
-	if err = autosync.ExportNative(p.Path, autosync.NativeExportOptions{AudioEarlyMS: settings.AudioEarlyMS, AudioLateMS: settings.AudioLateMS, Output: out, Unsynced: settings.UnmatchedPolicy, TrackLayout: settings.TrackLayout, KeepTrackOrder: settings.KeepTrackOrder, OmitProjectMarker: settings.OmitProjectMarker, MaxResidualMS: settings.MaxResidualMS, IncludeProvisional: settings.IncludeProvisional, UseOriginalAudio: settings.UseOriginalAudio}); err != nil {
+	if err = autosync.ExportNative(p.Path, autosync.NativeExportOptions{Format: format, AudioEarlyMS: settings.AudioEarlyMS, AudioLateMS: settings.AudioLateMS, Output: out, Unsynced: settings.UnmatchedPolicy, TrackLayout: settings.TrackLayout, KeepTrackOrder: settings.KeepTrackOrder, OmitProjectMarker: settings.OmitProjectMarker, MaxResidualMS: settings.MaxResidualMS, IncludeProvisional: settings.IncludeProvisional, UseOriginalAudio: settings.UseOriginalAudio}); err != nil {
 		a.log("error", err.Error())
 		return "", err
 	}
-	path := filepath.Join(out, "OpenSync.xml")
-	a.log("export", "Premiere XML saved · "+path)
+	path := filepath.Join(out, filename)
+	a.log("export", label+" saved · "+path)
 	return path, nil
 }
 

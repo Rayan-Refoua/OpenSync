@@ -213,7 +213,13 @@ func loadSolution(path string, data []byte) (*NativeProject, error) {
 	if err != nil {
 		return nil, err
 	}
-	return decodeNativeProject(path, b)
+	project, err := decodeNativeProject(path, b)
+	if err != nil {
+		return nil, err
+	}
+	project.baseHash = base.Hash
+	project.baseGraph = base.Data.Graph
+	return project, nil
 }
 
 // CreateSolution re-solves immutable saved evidence, then stores only model /

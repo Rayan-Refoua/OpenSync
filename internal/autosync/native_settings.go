@@ -46,6 +46,7 @@ func (v VerificationSettings) custom() bool {
 }
 
 type AnalysisSettings struct {
+	LateRefinement         string               `json:"lateRefinement,omitempty"`
 	GuideRecorderOrder     bool                 `json:"guideRecorderOrder,omitempty"`
 	GlobalTiming           bool                 `json:"globalTiming,omitempty"`
 	DisableSearchShortcuts bool                 `json:"disableSearchShortcuts,omitempty"`
@@ -60,6 +61,11 @@ type AnalysisSettings struct {
 }
 
 func (s *AnalysisSettings) Normalize() error {
+	switch s.LateRefinement {
+	case "", "full", "deferred":
+	default:
+		return fmt.Errorf("late refinement must be full or deferred")
+	}
 	if s.Recovery == "" {
 		s.Recovery = "balanced"
 	}

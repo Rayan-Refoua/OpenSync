@@ -1,3 +1,48 @@
+import { addReviewActionHelp } from "./review-action-help.js";
+
+const timingChecks = {
+  timing_tolerance: (value, limit) => `The timing model passed with a ${value} ms allowance. Standalone verification requires ${limit} ms.`,
+  selection_windows: (value, limit) => `Model selection had ${value} supporting window(s). Standalone verification requires ${limit}.`,
+  precise_training_windows: (value, limit) => `Model fitting had ${value} precise window(s). Standalone verification requires ${limit} for this overlap.`,
+};
+const tuningLabels = {
+  minWave: "Minimum waveform correlation",
+  minFlux: "Minimum spectral flux correlation",
+  controlRatio: "Minimum ratio over wrong-offset controls",
+  controlMargin: "Minimum correlation lead over controls",
+};
+const otherReviewReasons = {
+  event_supported_timing_unresolved: "Audio supported the event, but the timing model did not pass all independent checks.",
+  competing_event_reference_coverage: "More than one event location had acoustic support. The reference coverage did not distinguish them.",
+  retry_acoustic_candidate: "Retry found an acoustic candidate that needs human review before it can be used as a placement.",
+  retry_timing_review_required: "Retry refined this timing lead and kept it for human review.",
+  chronology_waveform_candidate: "Chronology supplied this location. Compare both recordings to confirm that the audio supports it.",
+};
+
+export function describeTimingReview(candidate) {
+  if (candidate.status !== "corroboration_required" && !Object.hasOwn(otherReviewReasons, candidate.status)) return null;
+  const reasons = (candidate.timingChecks || []).flatMap(({code, measured, threshold}) =>
+    Object.hasOwn(timingChecks, code) ? [timingChecks[code](measured, threshold)] : []);
+  const summary = reasons[0] || otherReviewReasons[candidate.status];
+  if (!reasons.length) reasons.push(summary ||
+    "The engine found a plausible timing model and asked for independent corroboration. This project did not save the specific gate.");
+  const audit = candidate.timingAudit;
+  if (audit) {
+    const residual = Number.isFinite(audit.maximum_residual_seconds)
+      ? `, maximum residual ${(audit.maximum_residual_seconds * 1000).toFixed(1)} ms` : "";
+    reasons.push(`Independent audit ${audit.passes ? "passed" : "did not pass"} with ${audit.supported_windows} supporting window(s)${residual}.`);
+  }
+  const tuning = (candidate.timingTuning || []).flatMap(({code, measured, threshold}) =>
+    Object.hasOwn(tuningLabels, code) ? [
+      `${tuningLabels[code]} — a window scored ${measured.toFixed(4)}. This run required ${threshold.toFixed(4)}.`,
+    ] : []);
+  const advice = tuning.length
+    ? "For future runs, find the listed setting under Sync Settings → Matching and verification. Lowering it can admit that window and can also admit false matches. The timing checks above still apply."
+    : summary ? "The saved evidence does not identify an adjustable threshold that would help this pair."
+      : "Run synchronization again with this version to capture the gate details and any relevant tuning evidence.";
+  return {summary, lines: [...reasons, ...tuning], advice};
+}
+
 // Audition a bounded overlap, independently of the main timeline transport.
 export function setupMatchReview(h) {
   const $ = (id) => document.getElementById(id);
@@ -10,9 +55,12 @@ export function setupMatchReview(h) {
   const previews = [null, null];
   let candidates = [], active, request, context, voices = [], audio, start, end;
   let listening = 0, lastSolo = 0, frame = 0, playing = false, saving = false;
+  let draft = null, batchPreview = [];
 
   const sectionsByCandidate = new Map();
-  const decisionFor = (id) => h.state.project?.graph?.manual_candidate_decisions?.[id];
+  const decisionFor = (id) => draft ? draft.decisions?.[id] : h.state.project?.graph?.manual_candidate_decisions?.[id];
+  const waveformFor = (id) => draft ? draft.waveforms?.[id] : h.state.project?.graph?.automatic_waveform_matches?.[id];
+  const pendingEdits = () => draft?.pending || 0;
   const reviewedLabels = {accepted: "Accepted placement", confirmed: "Manually confirmed", rejected: "Rejected"};
   windowLength.value = localStorage.getItem("matchReviewWindow") || "4";
   if (!windowLength.value) windowLength.value = "4";
@@ -98,8 +146,8 @@ export function setupMatchReview(h) {
   }
   function available() {
     const project = h.state.project;
-    const decisions = project?.graph?.manual_candidate_decisions || {};
-    return (project?.manualCandidates || []).filter((c) => !c.auditOnly && !decisions[c.id]);
+    const queue = draft ? draft.candidates : project?.manualCandidates;
+    return (queue || []).filter((c) => !c.auditOnly && !decisionFor(c.id));
   }
   function draw() {
     const width = canvas.width, height = canvas.height;
@@ -166,6 +214,16 @@ export function setupMatchReview(h) {
   function choose(id) {
     if (saving) return;
     active = candidates.find((candidate) => candidate.id === id);
+    const review = active && describeTimingReview(active);
+    $("matchTimingReason").hidden = !review;
+    if (review) {
+      $("matchTimingChecks").replaceChildren(...review.lines.map((line) => {
+        const item = document.createElement("li");
+        item.textContent = line;
+        return item;
+      }));
+      $("matchTimingAdvice").textContent = review.advice;
+    }
     if (!active) {
       $("matchAccept").disabled = true;
       $("matchRejectNext").disabled = true;
@@ -210,7 +268,7 @@ export function setupMatchReview(h) {
   }
   function open(index = h.state.selected, preferredID) {
     h.stop();
-    candidates = h.state.project?.manualCandidates || [];
+    candidates = (draft ? draft.candidates : h.state.project?.manualCandidates) || [];
     if (!candidates.length) {
       h.message("No saved match candidates to review");
       return;
@@ -219,24 +277,29 @@ export function setupMatchReview(h) {
     const pending = available();
     $("verifyReviewMatches").disabled = !pending.some((c) => c.canAccept);
     $("matchQueueCount").textContent = `${pending.length} to review · ${candidates.filter((c) => c.auditOnly).length} chronology-verified`;
-    $("matchUndo").disabled = !h.state.project.graph?.solution_revision;
+    $("matchUndo").disabled = !pendingEdits();
+    $("matchDraftCount").textContent = pendingEdits() ? `${pendingEdits()} unsaved` : "";
+    $("closeMatchReview").textContent = pendingEdits() ? "Save & return" : "Return to timeline";
     list.replaceChildren(...candidates.map((c) => {
       const reference = clips[c.reference];
-      const position = reference.state === "unresolved" ? "Local group" : `Timeline ≈ ${(reference.start + c.shift * reference.rate).toFixed(3)}s`;
+      const position = reference.state === "unresolved" ? "Relative to reference" : `Timeline ≈ ${(reference.start + c.shift * reference.rate).toFixed(3)}s`;
       const card = document.createElement("button");
       card.className = "matchCard";
       card.dataset.candidate = c.id;
       card.dataset.evidence = c.status;
       const decision = decisionFor(c.id);
+      const review = describeTimingReview(c);
       if (decision) card.dataset.reviewed = decision;
       for (const [tag, value] of [
         ["strong", clips[c.query].name], ["span", `↳ ${reference.name}`],
         ["small", `${position}  ·  Δ ${c.shift.toFixed(3)}s`],
         ["small", c.auditOnly ? "Chronology + acoustics verified" : c.status.replaceAll("_", " ")],
-        ...(decision ? [["small", h.state.project.graph?.automatic_waveform_matches?.[c.id] ? "✓ Accepted by waveform" : `✓ ${reviewedLabels[decision]}`]] : []),
+        ...(review?.summary ? [["small", review.summary]] : []),
+        ...(decision ? [["small", waveformFor(c.id) ? "✓ Accepted by waveform" : `✓ ${reviewedLabels[decision]}`]] : []),
       ]) {
         const line = document.createElement(tag);
         line.textContent = value;
+        if (value === review?.summary) line.title = value;
         card.append(line);
       }
       card.onclick = () => choose(c.id);
@@ -248,8 +311,44 @@ export function setupMatchReview(h) {
     list.querySelector('[aria-current="true"]')?.focus();
   }
   $("openMatchReview").onclick = () => open();
-  $("closeMatchReview").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => { request?.abort(); stop(); videos.forEach((_, i) => clearVideo(i)); });
+  $("closeMatchReview").onclick = async () => {
+    if (saving) return;
+    setBusy(true);
+    request?.abort();
+    stop();
+    try {
+      if (pendingEdits()) status.textContent = "Saving review revision…";
+      const project = await h.api().SaveMatchReview();
+      if (project) {
+        h.setProject(project, false);
+        const clip = project.clips[active?.query];
+        if (clip) { h.inspect(clip); h.pan(clip.start); }
+        h.message("Match Review decisions saved");
+      }
+      dialog.close();
+    } catch (error) {
+      status.textContent = error.message || String(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    if (saving) return;
+    if (pendingEdits()) {
+      status.textContent = "Use Save & return to save the pending decisions.";
+      $("closeMatchReview").focus();
+    } else {
+      $("closeMatchReview").click();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    request?.abort();
+    stop();
+    videos.forEach((_, i) => clearVideo(i));
+    draft = null;
+    resetBatchPreview();
+  });
   position.onchange = () => {
     const sections = sectionsByCandidate.get(sectionKey());
     sections.at = Number(position.value);
@@ -311,6 +410,7 @@ export function setupMatchReview(h) {
   $("matchBoth").onclick = () => audioMode(listening === 2 ? lastSolo : 2);
   dialog.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
+    if ($("matchBatchForm").contains(event.target)) return;
     if (event.ctrlKey && key === "z" && !event.shiftKey && !event.repeat) {
       event.preventDefault();
       event.stopPropagation();
@@ -332,6 +432,34 @@ export function setupMatchReview(h) {
       }
     }
   });
+  function setBusy(value) {
+    saving = value;
+    list.inert = value;
+    $("matchBatchForm").inert = value;
+    $("closeMatchReview").disabled = value;
+    $("matchUndo").disabled = value || !pendingEdits();
+    if (value) {
+      $("matchAccept").disabled = $("matchRejectNext").disabled = $("verifyReviewMatches").disabled = true;
+    } else if (dialog.open) {
+      const clips = h.state.project.clips;
+      const decided = !active || !!decisionFor(active.id) || active.auditOnly;
+      $("matchAccept").disabled = decided || !!(active && (clips[active.reference]?.missing || clips[active.query]?.missing));
+      $("matchRejectNext").disabled = decided;
+      $("verifyReviewMatches").disabled = !available().some((c) => c.canAccept);
+    }
+  }
+  function resetBatchPreview() {
+    batchPreview = [];
+    $("matchBatchApply").disabled = true;
+    $("matchBatchApply").textContent = "Stage batch";
+    $("matchBatchStatus").textContent = "";
+    $("matchBatchCandidates").replaceChildren();
+    $("matchBatchCandidates").hidden = true;
+  }
+  function useDraft(view) {
+    draft = view;
+    resetBatchPreview();
+  }
   async function decide(kind) {
     if (!active || saving) return;
     const candidate = active;
@@ -339,17 +467,11 @@ export function setupMatchReview(h) {
     const priorPending = new Set(available().map(c => c.id));
     request?.abort();
     stop();
-    saving = true;
-    list.inert = true;
-    for (const id of ["matchAccept", "matchUndo", "matchRejectNext"]) $(id).disabled = true;
+    setBusy(true);
     try {
-      const p = kind === "undo" ? await h.api().UndoReview() : await h.api().ReviewSolution({kind, candidate: candidate.id});
-      h.setProject(p, false);
-      const clip = h.state.project.clips[candidate.query];
-      if (clip) { h.inspect(clip); h.pan(clip.start); }
+      useDraft(await h.api().StageMatchReview(kind, candidate.id));
       const remaining = available();
-      saving = false;
-      list.inert = false;
+      setBusy(false);
       if (dialog.open) {
         const byID = new Map(remaining.map(c => [c.id, c]));
         const previousOrder = [...candidates.slice(oldIndex + 1), ...candidates.slice(0, oldIndex)];
@@ -359,33 +481,96 @@ export function setupMatchReview(h) {
         open(candidate.query, preferred?.id || candidate.id);
       }
     } catch (error) {
-      saving = false;
-      $("matchUndo").disabled = !h.state.project.graph?.solution_revision;
-      list.inert = false;
+      setBusy(false);
       choose(candidate.id);
       list.querySelector('[aria-current="true"]')?.focus();
       status.textContent = error.message || String(error);
-    } finally { saving = false; list.inert = false; }
+    } finally { setBusy(false); }
   }
   $("verifyReviewMatches").onclick = async () => {
     if (saving) return;
     request?.abort();
     stop();
-    saving = true;
-    dialog.close();
+    setBusy(true);
+    status.textContent = "Verifying pending matches…";
     try {
-      const result = await h.api().VerifyReviewMatches();
-      if (result.project) h.setProject(result.project, false);
-      h.message(result.added ? `Placed ${result.added} verified recordings in an undoable revision` : "No pending matches passed automatic waveform verification");
-    } catch (error) {
-      h.message(String(error.message || error), true);
-    } finally {
-      saving = false;
+      const result = await h.api().VerifyDraftMatches();
+      useDraft(result.view);
+      setBusy(false);
       open();
+      h.message(result.added ? `Staged ${result.added} waveform placements` : "No pending matches passed automatic waveform verification");
+    } catch (error) {
+      status.textContent = error.message || String(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const batchRules = () => ({
+    minAuditWindows: $("matchBatchWindows").valueAsNumber,
+    maxResidualMS: $("matchBatchResidual").valueAsNumber,
+    applyPlacements: $("matchBatchPlace").checked,
+  });
+  $("matchBatchForm").addEventListener("input", resetBatchPreview);
+  $("matchBatchForm").onsubmit = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    resetBatchPreview();
+    setBusy(true);
+    try {
+      const rules = batchRules();
+      const matches = await h.api().PreviewMatchBatch(rules) || [];
+      batchPreview = matches.map(c => c.id);
+      const places = rules.applyPlacements ? matches.filter(c => c.batchCanPlace).length : 0;
+      $("matchBatchStatus").textContent = matches.length
+        ? `${matches.length} eligible · ${places} placements · ${matches.length - places} confirmations only`
+        : "No pending pairs meet these rules.";
+      const preview = $("matchBatchCandidates");
+      preview.hidden = !matches.length;
+      preview.replaceChildren(...matches.map(c => {
+        const row = document.createElement("li");
+        const clips = h.state.project.clips;
+        row.textContent = `${clips[c.query].name} ↔ ${clips[c.reference].name} · ${c.timingAudit.supported_windows} windows · ${(c.timingAudit.maximum_residual_seconds * 1000).toFixed(1)} ms`;
+        return row;
+      }));
+      $("matchBatchApply").disabled = !matches.length;
+      if (matches.length) $("matchBatchApply").textContent = `Stage ${matches.length} matches`;
+    } catch (error) {
+      $("matchBatchStatus").textContent = error.message || String(error);
+    } finally {
+      setBusy(false);
+      if (batchPreview.length) $("matchBatchApply").focus();
+    }
+  };
+  $("matchBatchApply").onclick = async () => {
+    if (saving || !batchPreview.length) return;
+    setBusy(true);
+    request?.abort();
+    stop();
+    try {
+      const result = await h.api().StageMatchBatch(batchRules(), batchPreview);
+      useDraft(result.view);
+      setBusy(false);
+      open();
+      $("matchBatchStatus").textContent = `Staged ${result.added} decisions. Ctrl+Z undoes the batch.`;
+    } catch (error) {
+      resetBatchPreview();
+      $("matchBatchStatus").textContent = error.message || String(error);
+    } finally {
+      setBusy(false);
     }
   };
   $("matchAccept").onclick = () => decide("accept_candidate");
   $("matchUndo").onclick = () => decide("undo");
   $("matchRejectNext").onclick = () => decide("reject_candidate");
-  return { open, available };
+  addReviewActionHelp({
+    verifyReviewMatches: ["Verify matches with waveform",
+      "Tests pending candidates against the source audio and independent audit windows. Qualifying placements appear in your draft. Use Save & return to save the session."],
+    matchUndo: ["Undo draft edit",
+      "Reverses the last pending decision or the last batch. Use Solution history on the timeline to revisit saved sessions."],
+    matchRejectNext: ["Reject & next",
+      "Stages a rejection for this candidate offset and advances to the next pending candidate. Alternative offsets stay available."],
+    matchAccept: ["Accept or confirm & next",
+      "Stages the placement when the candidate can move on the timeline. Otherwise, records your confirmation. Save & return commits the decision."],
+  }, stop);
+  return { open, available, isOpen: () => dialog.open };
 }

@@ -51,6 +51,11 @@ type NativeProfilePair struct {
 	Query     int              `json:"query"`
 	Profiles  []*NativeProfile `json:"profiles"`
 	Digest    string           `json:"input_digest"`
+
+	// Only profiles computed in this run are eligible for partial reuse.
+	liveCandidates int
+	adaptive       bool
+	shortProfile   *NativeProfile
 }
 
 func (m *NativeRelationModel) predict(t float64) float64 {
@@ -456,7 +461,7 @@ func evaluateNativeProfile(result *NativeProfile) {
 		return
 	}
 	result.Status = "validated_relation"
-	if limit > .025 || selected.Selection.Supported < 2 || (result.Overlap >= 12 && len(training) < 3) {
+	if len(corroborationChecks(limit, selected.Selection.Supported, len(training), result.Overlap)) > 0 {
 		result.Status = "corroboration_required"
 	}
 	result.Model = selected
@@ -464,4 +469,81 @@ func evaluateNativeProfile(result *NativeProfile) {
 	result.Limit = limit
 	result.Range = []float64{lo, hi}
 	result.Supported = len(strengths)
+}
+
+func corroborationChecks(limit float64, selection, training int, overlap float64) []TimingReviewCheck {
+	var checks []TimingReviewCheck
+	if limit > .025 {
+		checks = append(checks, TimingReviewCheck{"timing_tolerance", limit * 1000, 25})
+	}
+	if selection < 2 {
+		checks = append(checks, TimingReviewCheck{"selection_windows", float64(selection), 2})
+	}
+	if overlap >= 12 && training < 3 {
+		checks = append(checks, TimingReviewCheck{"precise_training_windows", float64(training), 3})
+	}
+	return checks
+}
+
+// Show an adjustable setting only when it was the sole acoustic gate a
+// relevant window missed. Keep the closest observed miss for each setting.
+func (p *NativeProfile) corroborationTuning(checks []TimingReviewCheck, v VerificationSettings) []TimingReviewCheck {
+	var closest [4]TimingReviewCheck
+	for _, check := range checks {
+		var observations []*Measurement
+		switch check.Code {
+		case "selection_windows":
+			observations = p.Selection
+		case "precise_training_windows":
+			observations = p.Training
+		}
+		for _, m := range observations {
+			if m.Supported || m.Boundary || m.Controls < 2 || math.Abs(m.Offset-p.Model.predict(m.QueryTime)) > .025 {
+				continue
+			}
+			if check.Code == "precise_training_windows" &&
+				(!(m.Distinct || m.PhaseAgrees) || !(m.Stable || m.PhaseAgrees)) {
+				continue
+			}
+			missed := [4]bool{
+				m.Wave < v.MinWave,
+				m.Flux < v.MinFlux && m.Wave < .65,
+				m.Wave < m.Control*v.ControlRatio,
+				m.Wave-m.Control < v.ControlMargin,
+			}
+			index := -1
+			for i, miss := range missed {
+				if miss {
+					if index >= 0 {
+						index = -1
+						break
+					}
+					index = i
+				}
+			}
+			if index < 0 {
+				continue
+			}
+			values := [4]TimingReviewCheck{
+				{"minWave", m.Wave, v.MinWave},
+				{"minFlux", m.Flux, v.MinFlux},
+				{"controlRatio", m.Wave / math.Max(m.Control, 1e-20), v.ControlRatio},
+				{"controlMargin", m.Wave - m.Control, v.ControlMargin},
+			}
+			candidate := values[index]
+			if candidate.Measured < ([4]float64{.01, .01, 1, .001})[index] {
+				continue
+			}
+			if closest[index].Code == "" || candidate.Measured > closest[index].Measured {
+				closest[index] = candidate
+			}
+		}
+	}
+	var result []TimingReviewCheck
+	for _, check := range closest {
+		if check.Code != "" {
+			result = append(result, check)
+		}
+	}
+	return result
 }

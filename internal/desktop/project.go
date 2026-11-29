@@ -125,7 +125,7 @@ func BuildProject(p autosync.NativePayload, queueUncertain ...bool) *Project {
 		}
 		v.Clips[len(v.Clips)-1].PlacementUncertainty = m.PlacementUncertainty
 		v.Clips[len(v.Clips)-1].TimingBasis = m.TimingBasis
-		if state == "unresolved" || (state == "provisional" && !m.Resolved) {
+		if state == "unresolved" || autosync.IsLocalTimelineProposal(m.Status, m.TimingBasis) {
 			groups[m.Component] = append(groups[m.Component], i)
 		} else {
 			synced = append(synced, i)
@@ -174,6 +174,15 @@ func BuildProject(p autosync.NativePayload, queueUncertain ...bool) *Project {
 		}
 		return a[0] < b[0]
 	})
+	if p.Graph["placement_mode"] == "chronological" {
+		byRecording := make(map[int]int)
+		for component, indices := range groups {
+			for _, i := range indices {
+				byRecording[v.Clips[i].Index] = component
+			}
+		}
+		keys = autosync.OrderUnmatchedComponents(p.Records, byRecording, keys)
+	}
 	for _, k := range keys {
 		cursor = move(groups[k], cursor) + 1
 	}

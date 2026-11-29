@@ -4,7 +4,7 @@ package autosync
 
 import "context"
 
-const BuildVersion = "0.1.0-beta.1"
+const BuildVersion = "0.2.0"
 
 // Run retains the previous Go entry point for callers and saved workflows.
 func Run(ctx context.Context, args []string) error {

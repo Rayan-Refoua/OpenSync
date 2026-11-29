@@ -13,7 +13,7 @@ import (
 // Go's memory target is soft and WebView2/driver allocations belong to Windows.
 type ResourceSettings struct {
 	MemoryMiB        int    `json:"memoryMiB"`
-	Workers          int    `json:"workers"`
+	Workers          int    `json:"workers"` // Zero uses the Go runtime's available CPU concurrency.
 	Background       string `json:"background"`
 	DecodeWorkers    int    `json:"decodeWorkers"`
 	ThumbnailWorkers int    `json:"thumbnailWorkers"`
@@ -21,15 +21,15 @@ type ResourceSettings struct {
 }
 
 func DefaultResourceSettings() ResourceSettings {
-	return ResourceSettings{MemoryMiB: 4096, Workers: max(1, runtime.NumCPU()-2), Background: "balanced", DecodeWorkers: 2, ThumbnailWorkers: 1, MaxVideoFeeds: 4}
+	return ResourceSettings{MemoryMiB: 4096, Background: "balanced", DecodeWorkers: 2, ThumbnailWorkers: 1, MaxVideoFeeds: 4}
 }
 
 func ValidateResourceSettings(s ResourceSettings) error {
 	if s.MemoryMiB < 256 || s.MemoryMiB > 131072 {
 		return fmt.Errorf("managed memory must be between 256 and 131072 MiB")
 	}
-	if s.Workers < 1 || s.Workers > runtime.NumCPU() {
-		return fmt.Errorf("CPU workers must be between 1 and %d", runtime.NumCPU())
+	if s.Workers < 0 || s.Workers > runtime.NumCPU() {
+		return fmt.Errorf("CPU workers must be 0 (automatic) or between 1 and %d", runtime.NumCPU())
 	}
 	if s.Background != "off" && s.Background != "low" && s.Background != "balanced" {
 		return fmt.Errorf("background processing must be off, low or balanced")

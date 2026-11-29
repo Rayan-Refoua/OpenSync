@@ -75,6 +75,14 @@ func (a *NativeAnalyzer) shortGlobalWindow(ref, query int, start, length float64
 	if positions <= 0 {
 		return nil, nil
 	}
+	prepared, err := a.prepareQuery(query, start, length)
+	if err != nil || prepared == nil {
+		return nil, err
+	}
+	if prepared.energy < 1e-10 {
+		return nil, nil
+	}
+	correlate := prepared.correlation.ParallelDots()
 	const tile = 120000
 	count := 8 * ((positions + tile - 1) / tile)
 	peaks := make([][]shortPeak, count)
@@ -87,26 +95,17 @@ func (a *NativeAnalyzer) shortGlobalWindow(ref, query int, start, length float64
 		first := (job / 8) * tile
 		phase := job % 8
 		last := min(positions, first+tile)
-		p, err := a.prepareQuery(query, start, length)
-		if err != nil {
-			errors[job] = err
-			return
-		}
-		if p == nil || p.energy < 1e-10 {
-			return
-		}
 		samples, err := a.read(ref, float64(first)/2000, float64(last-first-1)/2000+length)
 		if err != nil {
 			errors[job] = err
 			return
 		}
 		r := prepareWave(samples[phase:])
-		n := len(p.wave)
+		n := len(prepared.wave)
 		if len(r) < n {
 			return
 		}
-		// Each job owns its mutable FFT preparation.
-		dots, err := p.correlation.Dots(r)
+		dots, err := correlate(r)
 		if err != nil {
 			errors[job] = err
 			return
@@ -125,7 +124,7 @@ func (a *NativeAnalyzer) shortGlobalWindow(ref, query int, start, length float64
 			variance := squares - sum*sum/float64(n)
 			score := 0.
 			if variance > 1e-10 {
-				score = math.Min(1, math.Abs(dots[i+n-1])/math.Sqrt(variance*p.energy))
+				score = math.Min(1, math.Abs(dots[i+n-1])/math.Sqrt(variance*prepared.energy))
 			}
 			v := shortPeak{float64(first+i)/2000 + float64(phase)/16000 - start, score}
 			if i%4 == 0 {
@@ -169,10 +168,6 @@ func (a *NativeAnalyzer) shortGlobalWindow(ref, query int, start, length float64
 				hi = math.Max(hi, p.offset)
 			}
 		}
-	}
-	prepared, err := a.prepareQuery(query, start, length)
-	if err != nil {
-		return nil, err
 	}
 	controls := max(0, int((duration-length-.2)/length))
 	// No lower local peak can pass the existing waveform gates if the global

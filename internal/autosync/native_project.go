@@ -58,11 +58,13 @@ type NativePayload struct {
 	Graph              map[string]any  `json:"graph"`
 }
 type NativeProject struct {
-	Format  string          `json:"format"`
-	Schema  int             `json:"schema_version"`
-	Payload json.RawMessage `json:"payload"`
-	Hash    string          `json:"content_sha256"`
-	Data    NativePayload   `json:"-"`
+	Format    string          `json:"format"`
+	Schema    int             `json:"schema_version"`
+	Payload   json.RawMessage `json:"payload"`
+	Hash      string          `json:"content_sha256"`
+	Data      NativePayload   `json:"-"`
+	baseHash  string
+	baseGraph map[string]any
 }
 
 // ReviewTimingModels overlays qualified comparison placements for presentation.
@@ -116,6 +118,11 @@ func ReviewTimingModels(p NativePayload) []TimeModel {
 		models[model] = m
 	}
 	return models
+}
+
+// A local review position is relative to its disconnected reference group.
+func IsLocalTimelineProposal(status, timingBasis string) bool {
+	return strings.HasPrefix(status, "provisional_") && strings.HasPrefix(timingBasis, "local_")
 }
 
 func number(v any) float64 {

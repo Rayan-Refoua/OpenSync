@@ -1,5 +1,4 @@
 import { setupAttention } from "./attention.js";
-import { setupAccelerator } from "./accelerator.js";
 import { setupWorkstation } from "./workstation.js";
 import { setupSourceReview } from "./source-review.js";
 import { setupMatchReview } from "./match-review.js";
@@ -295,10 +294,14 @@ function setProject(p, fitView = true) {
   seek(0, false);
   requestDraw();
 }
+let resetEpoch = 0;
 function clearProject() {
+  resetEpoch++;
   setProject({ name: "No project open", generation: 0, fps: 50, clips: [], tracks: [], duration: 0, graph: {} });
   state.project = null;
   state.left = state.playhead = state.scroll = 0;
+  $("scroller").scrollTop = 0;
+  $("headers").replaceChildren();
   $("counts").textContent = "Open a project to inspect its synchronization";
   $("projectName").title = "";
   $("log").replaceChildren();
@@ -1190,8 +1193,10 @@ let polling = false;
 async function poll() {
   if (polling || !api()) return;
   polling = true;
+  const epoch = resetEpoch;
   try {
     const s = await api().Status(state.lastSeq);
+    if (epoch !== resetEpoch) return;
     updateSourceReview(s.sourceReview);
     for (const e of s.events) {
       state.lastSeq = Math.max(state.lastSeq, e.seq);
@@ -1213,6 +1218,7 @@ async function poll() {
       `Visual RAM ${Math.round((mem.cacheBytes + waves.bytes + thumbs.bytes) / 1048576)} MB · ${mem.active} media workers · disk OFF`;
     if (s.generation && s.generation !== state.generation) {
       const p = await api().GetProject();
+      if (epoch !== resetEpoch) return;
       setProject(p, !state.project || !s.running);
     }
     $("retrySelected").disabled = s.running || !state.project?.path;
@@ -1275,8 +1281,8 @@ const workstation = setupWorkstation({
 });
 const matchReview = setupMatchReview({state, api, stop: stopPlayback, setProject, inspect, pan, message});
 setupAttention({state, api, action, setProject, inspect, pan, seek, message, stop: stopPlayback, matchReview, scrollToTrack: (track) => { $("scroller").scrollTop = trackRow(track) * ROW; }});
-setupAccelerator({state, api, stop: stopPlayback});
 window.runtime?.OnFileDrop?.((_x, _y, paths) => {
+  if (matchReview.isOpen()) return;
   action(async () => setProject(await api().OpenDroppedProject(paths)));
 }, false);
 setInterval(poll, 750);

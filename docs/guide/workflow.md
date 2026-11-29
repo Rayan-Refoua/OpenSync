@@ -6,6 +6,6 @@ Choose **Chronological event** for an event recorded as successive segments. Cho
 
 Run synchronization, then inspect the timeline and evidence. Review unresolved, provisional, short, quiet, or repetitive clips. The Match Review workspace lets you compare waveforms and available video, audition audio, and save a human decision. A manual confirmation records your judgment.
 
-Keep the `.opensync` project as the master record. Export Premiere XML using the desired unmatched and audio drift settings. Import into the target Premiere version and check media links, source ranges, tracks, and synchronization before delivery.
+Keep the `.opensync` project as the master record. Choose **Export XML** for Premiere or **Export OTIO** for an OpenTimelineIO workflow. Both export formats use the selected unmatched-media and drift settings. The **Separate sequence** policy writes unresolved clips to `OpenSync-Unresolved.otio` for OTIO. After import, check media links, source ranges, tracks, and synchronization in the target editor.
 
 For detailed operating guidance, see [Make a synced timeline](../SYNC-TIMELINE.md). For cache and command-line examples, see [Native Go migration](../NATIVE-GO-MIGRATION.md).

@@ -54,3 +54,22 @@ PluralEyes XML is a useful frame-quantized reference, not exact
 ground truth. Its red, end-parked clips are unresolved, not synced.
 
 Real-media corpus: zendegifakher, six MP4s. Original files read-only.
+
+## Short-clip timing search performance
+
+Each guarded query window shares one prepared waveform and one immutable query
+FFT per padding size across reference tiles and sample phases. Workers retain
+private reference buffers. The late timing pass can reuse completed
+full-reference short-clip evidence from the initial pass for the same pair
+in memory. Newly discovered offset hypotheses still get their own profiles.
+Run reports count the searches reused as `verification_work.reused_short_profiles`.
+
+Run `python tools/benchmark_short_timing.py 18700c2 <output-directory>` for
+the synthetic comparison. Add `--media <reference> <query>` to compare two
+recordings after a shared mono PCM preparation step. On the i9-13900K,
+four-worker median search time went from 191.3 to 172.1 ms for the synthetic
+pair and from 111.7 to 92.9 ms for the sample-easy pair
+(`20261121_202520.mp4` and `20261121_202612.mp4`). The serialized timing
+profiles matched byte for byte. These are measurements of the short-clip
+search itself. Dataset-wide savings depend on how often that search runs and
+how many completed searches the late pass can reuse.

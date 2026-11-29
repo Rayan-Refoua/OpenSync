@@ -181,7 +181,7 @@ func matchingLegacyProfiles(data []byte, pair NativePriorPair, ref, query MediaR
 	}
 	return &saved, true
 }
-func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*PairEvidence) ([]NativeProfilePair, error) {
+func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*PairEvidence, earlier []NativeProfilePair) ([]NativeProfilePair, error) {
 	pairs, err := nativeReservoir(a.ctx, a.records, out)
 	if err != nil {
 		return nil, err
@@ -197,6 +197,12 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 	var completed atomic.Int64
 	policy := analysisSettings(a.ctx)
 	adaptivePairs := adaptiveTimingPairs(policy, a.records, pairs, edges)
+	previous := make(map[[2]int]NativeProfilePair, len(earlier))
+	for _, p := range earlier {
+		if p.liveCandidates > 0 || p.shortProfile != nil {
+			previous[[2]int{p.Reference, p.Query}] = p
+		}
+	}
 	fmt.Printf("TIMING: %d pairs: testing offsets, fitting models and checking independent audit windows\n", len(pairs))
 	reportPair := func(i int) {
 		n := int(completed.Add(1))
@@ -263,10 +269,16 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 		if reused || errs[i] != nil {
 			return
 		}
-		result := NativeProfilePair{Reference: pair.Reference, Query: pair.Query, Digest: identity, Profiles: []*NativeProfile{}}
+		result := NativeProfilePair{Reference: pair.Reference, Query: pair.Query, Digest: identity, Profiles: []*NativeProfile{}, adaptive: adaptive}
+		priorRun := previous[[2]int{pair.Reference, pair.Query}]
 		for _, prior := range pair.Candidates {
 			if ctx.Err() != nil {
 				break
+			}
+			if p := priorRun.liveProfile(prior, adaptive); p != nil {
+				result.Profiles = append(result.Profiles, p)
+				a.reusedTimingCandidates.Add(1)
+				continue
 			}
 			p, err := a.profileCandidateWithPolicy(pair.Reference, pair.Query, prior, adaptive)
 			if err != nil {
@@ -275,6 +287,7 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 			}
 			result.Profiles = append(result.Profiles, p)
 		}
+		result.liveCandidates = len(result.Profiles)
 		if errs[i] == nil && ctx.Err() == nil {
 			validated := false
 			for _, p := range result.Profiles {
@@ -284,11 +297,16 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 				}
 			}
 			if !validated {
-				p, err := a.shortPartitionProfile(pair.Reference, pair.Query)
-				if err != nil {
-					errs[i] = err
-				} else if p != nil {
-					result.Profiles = append(result.Profiles, p)
+				// The full-reference search depends on the pair and this run's
+				// verification settings, not the candidate offsets or schedule.
+				if priorRun.shortProfile != nil {
+					result.shortProfile = priorRun.shortProfile
+					a.reusedShortProfiles.Add(1)
+				} else {
+					result.shortProfile, errs[i] = a.shortPartitionProfile(pair.Reference, pair.Query)
+				}
+				if result.shortProfile != nil {
+					result.Profiles = append(result.Profiles, result.shortProfile)
 				}
 			}
 		}
@@ -328,4 +346,20 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 	}
 	fmt.Printf("MULTILEVEL: %d pairs evaluated\n", len(results))
 	return results, nil
+}
+
+func (p NativeProfilePair) liveProfile(prior NativePrior, adaptive bool) *NativeProfile {
+	if p.adaptive != adaptive {
+		return nil
+	}
+	for _, candidate := range p.Profiles[:p.liveCandidates] {
+		if candidate.Prior == prior &&
+			math.Signbit(candidate.Prior.Offset) == math.Signbit(prior.Offset) &&
+			math.Signbit(candidate.Prior.Slope) == math.Signbit(prior.Slope) &&
+			math.Signbit(candidate.Prior.Strength) == math.Signbit(prior.Strength) &&
+			math.Signbit(candidate.Prior.Score) == math.Signbit(prior.Score) {
+			return candidate
+		}
+	}
+	return nil
 }

@@ -75,6 +75,7 @@ func NativeSyncCommand(ctx context.Context, args []string) error {
 	f.StringVar(&o.Analysis.Recovery, "recovery", "balanced", "distributed recovery: off, quick, balanced, deep, or forensic; verification rules stay the same")
 	f.StringVar(&o.Analysis.Discovery, "discovery", "", "deprecated compatibility option; the engine always searches full-resolution landmarks")
 	f.StringVar(&o.Analysis.TimingProfiles, "timing-profiles", "auto", "auto, dense, or adaptive; auto uses sparse timing only on costly projects with independently supported long overlaps")
+	f.StringVar(&o.Analysis.LateRefinement, "late-refinement", "", "full runs the final timing pass; deferred keeps recovery leads for targeted review")
 	f.BoolVar(&o.Analysis.GlobalTiming, "global-timing", false, "trial guarded global affine timing when holdouts improve")
 	f.StringVar(&o.Analysis.ReadMode, "read-mode", "auto", "auto uses direct MP4/MOV reads on confirmed SSDs; buffered overrides them")
 	f.StringVar(&o.Analysis.Readers, "readers", "auto", "fingerprint readers: adaptive (auto), serial, or parallel (up to two; disk scheduling still applies)")
@@ -396,7 +397,9 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 				"evaluated_hypotheses": analyzer.verificationCandidates.Load(), "reused_hypotheses": analyzer.reusedVerificationCandidates.Load(),
 				"prepared_waveform_comparisons": analyzer.preparedWaveformCorrelations.Load(), "prepared_negative_control_comparisons": analyzer.negativeControlCorrelations.Load(),
 				"timing_training_windows": analyzer.profileWindows[0].Load(), "timing_selection_windows": analyzer.profileWindows[1].Load(), "timing_audit_windows": analyzer.profileWindows[2].Load(),
-				"timing_sparse_completed": analyzer.sparseProfilesCompleted.Load(), "timing_sparse_escalated": analyzer.sparseProfilesEscalated.Load(),
+				"reused_timing_candidates": analyzer.reusedTimingCandidates.Load(),
+				"reused_short_profiles":    analyzer.reusedShortProfiles.Load(),
+				"timing_sparse_completed":  analyzer.sparseProfilesCompleted.Load(), "timing_sparse_escalated": analyzer.sparseProfilesEscalated.Load(),
 			}
 		}
 		if w := memoryWorkspace(ctx); w != nil {
@@ -532,7 +535,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	stages["recovery_and_validation_seconds"] = time.Since(stage).Seconds()
 	stage = time.Now()
 	progress.set("Evaluating timing models")
-	profiles, err := analyzer.runProfiles(ctx, out, edges)
+	profiles, err := analyzer.runProfiles(ctx, out, edges, nil)
 	if err != nil {
 		return err
 	}
@@ -585,10 +588,16 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	if err != nil {
 		return err
 	}
-	progress.set("Refining timing models")
-	profiles, err = analyzer.runProfiles(ctx, out, edges)
-	if err != nil {
-		return err
+	if o.Analysis.LateRefinement != "deferred" {
+		lateStarted := time.Now()
+		progress.set("Refining timing models")
+		profiles, err = analyzer.runProfiles(ctx, out, edges, profiles)
+		if err != nil {
+			return err
+		}
+		stages["late_timing_profiles_seconds"] = time.Since(lateStarted).Seconds()
+	} else {
+		observe(ctx, ProgressEvent{Kind: "source", Detail: "Late timing refinement deferred. Retry selected clips to refine saved recovery leads."})
 	}
 	stages["multilevel_and_distributed_seconds"] = time.Since(stage).Seconds()
 	if o.Stage == "verify" {
@@ -722,11 +731,41 @@ func nativeFinish(records []MediaRecord, edges []*PairEvidence, profiles []Nativ
 		graph["candidate_discovery"] = distributed
 	}
 	hypotheses := []map[string]any{}
+	coverageTies := make(map[int]bool)
+	for _, decision := range decisions {
+		if decision["reason"] == competingEventCoverageReason {
+			coverageTies[int(number(decision["recording"]))] = true
+		}
+	}
 	for _, p := range profiles {
 		h := []map[string]any{}
 		for _, v := range p.Profiles {
-			if v.Status != "validated_relation" {
-				h = append(h, map[string]any{"prior": v.Prior, "status": v.Status, "audit_result": v.AuditResult})
+			status := v.Status
+			prior := v.Prior
+			if coverageTies[p.Query] && status == "validated_relation" && v.Model != nil {
+				// The pair is supported at this offset, but the event choice
+				// is open. Preserve it as an actionable review candidate.
+				status = competingEventCoverageReason
+				prior.Offset = v.Model.predict(0)
+			}
+			if status != "validated_relation" {
+				entry := map[string]any{"prior": prior, "status": status, "audit_result": v.AuditResult}
+				if status == "corroboration_required" && v.Model != nil {
+					entry["timing_model_kind"] = v.Model.Kind
+					entry["fitted_offset"] = v.Model.predict(0)
+					precise := 0
+					for _, observation := range v.Training {
+						if observation.Precise {
+							precise++
+						}
+					}
+					checks := corroborationChecks(v.Limit, v.Model.Selection.Supported, precise, v.Overlap)
+					entry["timing_checks"] = checks
+					if tuning := v.corroborationTuning(checks, o.Analysis.Verification); len(tuning) > 0 {
+						entry["timing_tuning"] = tuning
+					}
+				}
+				h = append(h, entry)
 			}
 		}
 		if len(h) > 0 {

@@ -90,6 +90,69 @@ func TestNativeRepeatedProgrammeRequiresCorroboration(t *testing.T) {
 		}
 	}
 }
+
+func TestRepeatedEventVotesAccountForReferenceCoverage(t *testing.T) {
+	records := []MediaRecord{
+		{ID: "a", Duration: 320}, {ID: "b", Duration: 310},
+		{ID: "c", Duration: 165}, {ID: "query", Duration: 18},
+	}
+	profiles := []NativeProfilePair{
+		{Reference: 0, Query: 3, Profiles: []*NativeProfile{testProfile(50, "validated_relation"), testProfile(200, "validated_relation")}},
+		{Reference: 1, Query: 3, Profiles: []*NativeProfile{testProfile(50, "validated_relation"), testProfile(200, "validated_relation")}},
+		{Reference: 2, Query: 3, Profiles: []*NativeProfile{testProfile(50, "validated_relation")}},
+	}
+	edges := []*PairEvidence{testRelation(0, 1, 0, 1), testRelation(0, 2, 150, 1), testRelation(0, 3, 200, 1)}
+	selected, decisions := selectNativeEdges(records, edges, profiles)
+	if len(decisions) != 1 || decisions[0]["status"] != "unresolved_competing_events" || decisions[0]["reason"] != "competing_event_reference_coverage" {
+		t.Fatalf("late recorder broke the tie: %+v", decisions)
+	}
+	for _, e := range selected {
+		if e.Query == 3 || e.Reference == 3 {
+			t.Fatal("ambiguous query stayed connected")
+		}
+	}
+	media := t.TempDir()
+	for i := range records {
+		records[i].Name = records[i].ID + ".wav"
+		records[i].Source = filepath.Join(media, records[i].Name)
+		records[i].Audio = map[string]any{"sample_rate": "16000"}
+		if err := os.WriteFile(records[i].Source, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := t.TempDir()
+	if err := nativeFinish(records, edges, profiles, nil, NativeSyncOptions{Output: out, Mode: "clips", Unsynced: "append", MaxResidualMS: 150}); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := LoadNativeProject(filepath.Join(out, "OpenSync.opensync"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[float64]bool{}
+	for _, c := range ManualCandidates(saved.Data) {
+		if c.Reference == 0 && c.Query == 3 && c.CanAccept {
+			seen[c.Shift] = true
+		}
+	}
+	if !seen[50] || !seen[200] {
+		t.Fatalf("competing offsets missing from saved review queue: %v", seen)
+	}
+	// The additional recorder now covers both events and only corroborates
+	// the later one. The pre-existing winner remains valid.
+	records[2].Duration = 300
+	edges[1] = testRelation(0, 2, 0, 1)
+	profiles[2].Profiles[0] = testProfile(200, "validated_relation")
+	selected, decisions = selectNativeEdges(records, edges, profiles)
+	if len(decisions) != 1 || decisions[0]["status"] != "corroborated_alternative" {
+		t.Fatalf("comparable reference could not distinguish the events: %+v", decisions)
+	}
+	for _, e := range selected {
+		if e.Query == 3 && math.Abs(e.Selected.Offset-200) < 1e-6 {
+			return
+		}
+	}
+	t.Fatal("later position was not retained")
+}
 func TestNativeExcerptCannotJoinLongRecordings(t *testing.T) {
 	records := []MediaRecord{{Duration: 180}, {Duration: 240}, {Duration: 8}}
 	excerpt, short := testRelation(0, 1, 100, 1), testRelation(0, 2, 40, 1)

@@ -131,6 +131,7 @@ type NativePlacement struct {
 	rate                 FrameRate
 }
 type NativeExportOptions struct {
+	Format                    string
 	UseOriginalAudio          bool
 	TrackLayout               string
 	KeepTrackOrder            bool
@@ -168,6 +169,7 @@ func NativeExportCommand(args []string) error {
 		f.PrintDefaults()
 	}
 	o := NativeExportOptions{}
+	f.StringVar(&o.Format, "format", "premiere", "timeline format: premiere or otio")
 	f.BoolVar(&o.OmitProjectMarker, "omit-project-marker", false, "Omit the OpenSync project summary marker at time zero in Premiere XML")
 	f.BoolVar(&o.KeepTrackOrder, "keep-track-order", false, "Keep OpenSync track order in Premiere XML (default reverses tracks)")
 	f.StringVar(&o.TrackLayout, "track-layout", "family", "Premiere track grouping: family or folder")
@@ -258,12 +260,13 @@ func nativePlacements(p *NativeProject, o NativeExportOptions) ([]NativePlacemen
 		}
 		budget := o.MaxResidualMS/1000 - m.Error - .5/seq.FPS()
 		resolved := !strings.HasPrefix(m.Status, "unresolved")
-		if resolved && budget <= 0 && !strings.HasPrefix(m.Status, "provisional_acoustic_") {
+		provisional := strings.HasPrefix(m.Status, "provisional_")
+		if resolved && budget <= 0 && !provisional {
 			m.Status = "unresolved_timing_uncertainty"
 			resolved = false
 		}
 		parts := []FrameSegment{{0, total, (lo + hi) / 2, (hi - lo) / 2}}
-		if resolved && r.Video != nil && !strings.HasPrefix(m.Status, "provisional_acoustic_") {
+		if resolved && r.Video != nil && !provisional {
 			parts, err = SegmentVideo(points, total, rate.FPS(), budget)
 			if err != nil {
 				return nil, seq, fmt.Errorf("%s: %w", r.Name, err)
@@ -297,7 +300,7 @@ func nativePlacements(p *NativeProject, o NativeExportOptions) ([]NativePlacemen
 				}
 			}
 		}
-		if resolved && r.Video == nil && m.Status != "unresolved_timing_uncertainty" {
+		if provisional || (resolved && r.Video == nil && m.Status != "unresolved_timing_uncertainty") {
 			origin := MapTime(points, 0)
 			parts[0].Offset = origin
 			parts[0].Error = math.Max(origin-lo, hi-origin)
@@ -373,8 +376,14 @@ func nativePlacements(p *NativeProject, o NativeExportOptions) ([]NativePlacemen
 		}
 		return ai < bi
 	})
-	if o.Unsynced == "order_only" {
-		components = orderUnmatchedComponents(p.Data.Records, result, components)
+	if o.Unsynced == "order_only" || p.Data.Graph["placement_mode"] == "chronological" {
+		byRecording := make(map[int]int)
+		for component, indices := range groups {
+			for _, i := range indices {
+				byRecording[result[i].Recording] = component
+			}
+		}
+		components = OrderUnmatchedComponents(p.Data.Records, byRecording, components)
 	}
 	for _, c := range components {
 		for _, i := range groups[c] {
@@ -392,7 +401,7 @@ func nativePlacements(p *NativeProject, o NativeExportOptions) ([]NativePlacemen
 }
 
 func (v NativePlacement) isUnresolvedLayout() bool {
-	return strings.HasPrefix(v.Status, "unresolved") || (strings.HasPrefix(v.Status, "provisional_") && strings.HasPrefix(v.TimingBasis, "local_"))
+	return strings.HasPrefix(v.Status, "unresolved") || IsLocalTimelineProposal(v.Status, v.TimingBasis)
 }
 
 type nativeInstance struct {
@@ -797,6 +806,9 @@ func buildNativeXMLWithTracks(p *NativeProject, placements []NativePlacement, se
 	return b.Bytes(), nil
 }
 func ExportNative(projectPath string, o NativeExportOptions) error {
+	if o.Format != "" && o.Format != "premiere" && o.Format != "otio" {
+		return fmt.Errorf("export format must be premiere or otio")
+	}
 	if o.TrackLayout == "" {
 		o.TrackLayout = "family"
 	}
@@ -816,6 +828,12 @@ func ExportNative(projectPath string, o NativeExportOptions) error {
 	placements, seq, err := nativePlacements(p, o)
 	if err != nil {
 		return err
+	}
+	if o.Format == "otio" {
+		if err := os.MkdirAll(o.Output, 0755); err != nil {
+			return err
+		}
+		return exportNativeOTIO(p, placements, seq, o)
 	}
 	data, err := buildNativeXMLWithTracks(p, placements, seq, o)
 	if err != nil {

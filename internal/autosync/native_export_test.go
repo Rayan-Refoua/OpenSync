@@ -51,6 +51,9 @@ func TestLocalOnsetPreviewStaysBesideItsReference(t *testing.T) {
 			placements[2].Start-placements[1].Start != roundFrame(12*rate.FPS()) {
 			t.Fatalf("preview lost its reference component: %+v", placements)
 		}
+		if policy == "append" && placements[1].Start < placements[0].End || policy == "separate-sequence" && placements[1].Sequence != "unresolved" {
+			t.Fatalf("disconnected review group appears in main program: %+v", placements)
+		}
 		xmlData, err := buildNativeXML(p, placements, rate)
 		if err != nil {
 			t.Fatal(err)
@@ -62,6 +65,32 @@ func TestLocalOnsetPreviewStaysBesideItsReference(t *testing.T) {
 	placements, _, err := nativePlacements(p, NativeExportOptions{Unsynced: "append", MaxResidualMS: 150})
 	if err != nil || placements[2].Component != 3 || placements[2].Status != "unresolved_no_supported_relation" {
 		t.Fatalf("default export accepted a preview placement: %v, %+v", err, placements)
+	}
+}
+
+func TestChronologicalEstimateBeforeSupportedClipStaysFirst(t *testing.T) {
+	p := &NativeProject{}
+	for i, status := range []string{"provisional_chronological_estimate", "acoustically_supported_not_certified", "unresolved_no_supported_relation"} {
+		id := string(rune('a' + i))
+		p.Data.Records = append(p.Data.Records, MediaRecord{ID: id, Name: id + ".mp4", Source: "C:/media/" + id + ".mp4", Duration: 10, Video: map[string]any{"avg_frame_rate": "50/1", "nb_frames": "500", "width": 1920, "height": 1080}})
+		p.Data.Models = append(p.Data.Models, TimeModel{Recording: i, Component: i + 1, Rate: 1, Status: status})
+	}
+	p.Data.Models[0].Error = .2
+	p.Data.Models[1].Offset = 12
+	placements, fps, err := nativePlacements(p, NativeExportOptions{Unsynced: "append", MaxResidualMS: 150})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(placements) != 3 || placements[0].Start != 0 || placements[0].Status != "provisional_chronological_estimate" ||
+		placements[1].Start != roundFrame(12*fps.FPS()) || placements[2].Start != placements[1].End+roundFrame(10*fps.FPS()) {
+		t.Fatalf("wrong chronological order: %+v", placements)
+	}
+	data, err := buildNativeXML(p, placements, fps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = ValidateNativeExport(data, p.Data.Records, placements, fps, "append"); err != nil {
+		t.Fatal(err)
 	}
 }
 func TestExactSixRecordingCCTVExportRegression(t *testing.T) {

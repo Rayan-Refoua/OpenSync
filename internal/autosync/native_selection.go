@@ -12,6 +12,40 @@ type eventEntry struct {
 	profile              *NativeProfile
 }
 
+const competingEventCoverageReason = "competing_event_reference_coverage"
+
+// Count support from references that could also observe the same query
+// regions at the competing offset. Coverage alone contributes no vote.
+func comparableEventReferences(group, alternative []eventEntry, records []MediaRecord, layout map[int]NativeLayout) int {
+	positions := make([]float64, 0, len(alternative))
+	for _, e := range alternative {
+		positions = append(positions, e.position)
+	}
+	other := median(positions)
+	seen := map[string][]TimePoint{}
+	for _, e := range group {
+		ref := records[e.reference]
+		anchor := layout[e.reference]
+		end := anchor.Start + anchor.Rate*ref.Duration
+		key := ref.CacheSHA
+		if key == "" {
+			key = "recording:" + stringValue(e.reference)
+		}
+		for _, window := range profileRegions(e.profile) {
+			if other+window[0] >= anchor.Start+.05 && other+window[1] <= end-.05 {
+				seen[key] = append(seen[key], window)
+			}
+		}
+	}
+	count := 0
+	for _, windows := range seen {
+		if distinctRegions(windows) >= 2 {
+			count++
+		}
+	}
+	return count
+}
+
 func selectNativeEdges(records []MediaRecord, base []*PairEvidence, profiles []NativeProfilePair, options ...VerificationSettings) ([]*PairEvidence, []map[string]any) {
 	var verification VerificationSettings
 	if len(options) > 0 {
@@ -190,8 +224,20 @@ func selectNativeEdges(records []MediaRecord, base []*PairEvidence, profiles []N
 			return strength(groups[i]) > strength(groups[j])
 		})
 		var winner []eventEntry
+		coverageTie := false
 		if uniqueRefs(groups[0]) >= 2 && uniqueRefs(groups[0]) > uniqueRefs(groups[1]) {
 			winner = groups[0]
+			for _, alternative := range groups[1:] {
+				if alternative[0].component != winner[0].component || uniqueRefs(alternative) < 2 {
+					continue
+				}
+				anchors := contextFor(q)
+				if comparableEventReferences(winner, alternative, records, anchors) <= comparableEventReferences(alternative, winner, records, anchors) {
+					winner = nil
+					coverageTie = true
+					break
+				}
+			}
 		} else {
 			ranked := append([][]eventEntry(nil), groups...)
 			sort.SliceStable(ranked, func(i, j int) bool { return extent(ranked[i]) > extent(ranked[j]) })
@@ -219,7 +265,11 @@ func selectNativeEdges(records []MediaRecord, base []*PairEvidence, profiles []N
 		if winner != nil {
 			status = "corroborated_alternative"
 		}
-		report = append(report, map[string]any{"recording": q, "status": status, "alternatives": alternatives})
+		decision := map[string]any{"recording": q, "status": status, "alternatives": alternatives}
+		if coverageTie {
+			decision["reason"] = competingEventCoverageReason
+		}
+		report = append(report, decision)
 	}
 	permitted := func(e *PairEvidence) bool {
 		winner, ok := decisions[e.Query]

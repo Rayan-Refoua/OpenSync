@@ -25,6 +25,9 @@ type Event struct {
 	Recording *int   `json:"recording,omitempty"`
 }
 type App struct {
+	matchReviewMu               sync.Mutex
+	matchDraft                  *autosync.ManualReviewDraft
+	matchDraftProject           *desktop.Project
 	sourceReview                *pendingSourceReview
 	sourceReviewID              int
 	ctx                         context.Context
@@ -369,7 +372,6 @@ func (a *App) startSync(override []string, corrections string) error {
 	a.log("sync", "Native Go synchronization started · disk cache disabled · "+out)
 	settings := a.GetSettings()
 	go func() {
-		prior := runtime.GOMAXPROCS(settings.Resources.Workers)
 		defer cancel()
 		o := autosync.NativeSyncOptions{Output: out, Name: "OpenSync", Stage: "all", Unsynced: "append", MaxResidualMS: 150}
 		o.Mode = settings.Mode
@@ -399,9 +401,14 @@ func (a *App) startSync(override []string, corrections string) error {
 			}
 		}
 		a.media.PausePreview()
-		err := autosync.NativeSync(ctx, o)
+		err := func() error {
+			if workers := settings.Resources.Workers; workers > 0 {
+				prior := runtime.GOMAXPROCS(workers)
+				defer runtime.GOMAXPROCS(prior)
+			}
+			return autosync.NativeSync(ctx, o)
+		}()
 		a.media.ResumePreview()
-		runtime.GOMAXPROCS(prior)
 		a.mu.Lock()
 		a.running = false
 		a.cancel = nil

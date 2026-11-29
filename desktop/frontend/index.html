@@ -59,13 +59,14 @@
         </section>
         <section class="workflowStep" data-step="review" aria-label="Review">
           <span class="stepLabel">3 · Review</span>
-          <div class="stepActions" id="reviewActions"><button id="openMatchReview" disabled>Review matches</button><button id="retrySelected" disabled>Retry selected clips</button><button id="openAccelerator" title="Download the GPU review tool and compare competing offsets"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M9 1 3 9h4l-1 6 7-8H9z"/></svg> GPU review</button></div>
+          <div class="stepActions" id="reviewActions"><button id="openMatchReview" disabled>Review matches</button><button id="retrySelected" disabled>Retry selected clips</button></div>
         </section>
         <section class="workflowStep" data-step="export" aria-label="Export">
           <span class="stepLabel">4 · Export</span>
           <div class="stepActions">
-            <button id="exportSettings" aria-label="Premiere XML options" title="Premiere track layout, unmatched clips and drift correction">Options</button>
+            <button id="exportSettings" aria-label="Export options" title="Track layout, unmatched clips and drift correction">Options</button>
             <button id="exportXML" class="ui-icon" title="Export the current solution to Premiere XML">Export XML</button>
+            <button id="exportOTIO" title="Export the current solution as OpenTimelineIO (.otio)">Export OTIO</button>
           </div>
         </section>
       </nav>
@@ -160,7 +161,7 @@
       </details>
     </section>
     <dialog id="matchReviewDialog" aria-labelledby="matchReviewTitle">
-      <div class="matchReviewHeader"><h2 id="matchReviewTitle">Match Review</h2><span id="matchQueueCount"></span><button id="closeMatchReview">Return to timeline <kbd>Esc</kbd></button></div>
+      <div class="matchReviewHeader"><h2 id="matchReviewTitle">Match Review</h2><span id="matchQueueCount"></span><span id="matchDraftCount" role="status"></span><button id="closeMatchReview">Return to timeline</button></div>
       <div class="matchDesk">
       <aside class="matchQueue"><h3>Candidate queue <kbd>A D</kbd></h3><div id="matchCandidates" aria-label="Candidate queue"></div></aside>
       <section class="matchComparison" aria-label="Pair comparison">
@@ -173,6 +174,11 @@
         <div id="matchQuery"></div>
         <div id="matchPlot"><canvas id="matchWaveforms" width="1000" height="160" aria-label="Aligned reference and candidate audio waveforms"></canvas></div>
       </div>
+      <section id="matchTimingReason" aria-labelledby="matchTimingTitle" hidden>
+        <h3 id="matchTimingTitle">Why manual review?</h3>
+        <ul id="matchTimingChecks"></ul>
+        <p id="matchTimingAdvice"></p>
+      </section>
       <label>Audition position <input id="matchPosition" type="range" min="0" max="0" step="any"></label>
       <div class="matchAuditionOptions">
         <label>Window length
@@ -191,8 +197,21 @@
         <button id="verifyReviewMatches" type="button">Verify matches with waveform</button>
         <span id="matchReviewStatus" role="status"></span>
       </div>
+      <details id="matchBatch">
+        <summary>Batch confirm</summary>
+        <p>Preview corroboration candidates with a placed reference, a single pending offset, and a passing independent audit. A saved constant timing fit is required to apply a placement.</p>
+        <form id="matchBatchForm">
+          <label>Minimum audit windows <input id="matchBatchWindows" type="number" min="2" max="1000" value="2" required /></label>
+          <label>Maximum audit residual (ms) <input id="matchBatchResidual" type="number" min="0.1" max="50" step="0.1" value="25" required /></label>
+          <label><input id="matchBatchPlace" type="checkbox" /> Apply eligible timeline placements</label>
+          <button id="matchBatchPreview" type="submit">Preview batch</button>
+          <button id="matchBatchApply" type="button" disabled>Stage batch</button>
+        </form>
+        <p id="matchBatchStatus" role="status"></p>
+        <ul id="matchBatchCandidates" hidden></ul>
+      </details>
       <div class="dialogActions">
-        <button id="matchUndo">Undo decision <kbd>Ctrl+Z</kbd></button>
+        <button id="matchUndo" title="Undo the latest unsaved decision or batch">Undo draft edit <kbd>Ctrl+Z</kbd></button>
         <button id="matchRejectNext">Reject &amp; next <kbd>X</kbd></button>
         <button id="matchAccept" class="primary">Accept placement</button>
       </div>
@@ -510,6 +529,12 @@
               </select>
             </label>
             <label><span>Guarded global timing (experimental)</span><input name="globalTiming" type="checkbox" /></label>
+            <label>Late recovery refinement
+              <select name="lateRefinement">
+                <option value="full">Full pass during sync</option>
+                <option value="deferred">Defer to selected clip review</option>
+              </select>
+            </label>
             <label title="Controls the extra search pass for unresolved recordings">Acoustic recovery
               <select name="recovery">
                 <option value="balanced">Balanced (default)</option>
@@ -573,10 +598,10 @@
               required
           /></label>
           <label
-            >Engine CPU workers<input
+            >Engine CPU workers (0 = automatic)<input
               name="workers"
               type="number"
-              min="1"
+              min="0"
               required
           /></label>
         </div>
@@ -674,17 +699,10 @@
       <ul id="settingHelpList"></ul>
       <form method="dialog" class="dialogActions"><button autofocus>Close</button></form>
     </dialog>
-    <dialog id="acceleratorDialog" aria-labelledby="acceleratorTitle">
-      <h2 id="acceleratorTitle">GPU review</h2>
-      <p id="acceleratorState" aria-live="polite"></p>
-      <p>Compare saved provisional offsets with other positions in the same recording. Review scores leave your placements unchanged.</p>
-      <div id="acceleratorResults"></div>
-      <div class="dialogActions">
-        <button id="acceleratorCancel" hidden>Cancel operation</button>
-        <button id="acceleratorDownload">Download accelerator</button>
-        <button id="acceleratorAnalyze" class="primary">Analyze saved placements</button>
-        <button id="acceleratorClose">Close</button>
-      </div>
+    <dialog id="matchActionHelp" aria-labelledby="matchActionHelpTitle">
+      <h2 id="matchActionHelpTitle"></h2>
+      <p id="matchActionHelpDescription"></p>
+      <form method="dialog" class="dialogActions"><button autofocus>Close</button></form>
     </dialog>
     <script type="module" src="app.js"></script>
   </body>

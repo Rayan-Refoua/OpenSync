@@ -55,6 +55,8 @@ type NativeAnalyzer struct {
 	preparedWaveformCorrelations atomic.Int64
 	negativeControlCorrelations  atomic.Int64
 	profileWindows               [3]atomic.Int64
+	reusedTimingCandidates       atomic.Int64
+	reusedShortProfiles          atomic.Int64
 	sparseProfilesCompleted      atomic.Int64
 	sparseProfilesEscalated      atomic.Int64
 }

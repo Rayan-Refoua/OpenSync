@@ -18,7 +18,10 @@ func TestManualMatchRevisions(t *testing.T) {
 	graph["unresolved_timing_hypotheses"] = []map[string]any{{
 		"reference": 0, "query": 3,
 		"hypotheses": []map[string]any{
-			{"prior": map[string]any{"offset": 4.5}, "status": "corroboration_required"},
+			{"prior": map[string]any{"offset": 4.5}, "status": "corroboration_required",
+				"timing_checks": []TimingReviewCheck{{"selection_windows", 1, 2}},
+				"timing_tuning": []TimingReviewCheck{{"minFlux", .236, .25}},
+				"audit_result":  ModelJudgment{Supported: 2, Passes: true}},
 			{"prior": map[string]any{"offset": 9}, "status": "event_supported_timing_unresolved"},
 		},
 	}}
@@ -45,6 +48,12 @@ func TestManualMatchRevisions(t *testing.T) {
 	candidates := ManualCandidates(load(base).Data)
 	if len(candidates) != 2 {
 		t.Fatalf("got %d competing candidates", len(candidates))
+	}
+	corroboration := candidates[0]
+	if len(corroboration.TimingChecks) != 1 || corroboration.TimingChecks[0].Threshold != 2 ||
+		len(corroboration.TimingTuning) != 1 || corroboration.TimingTuning[0].Code != "minFlux" ||
+		corroboration.TimingAudit == nil || !corroboration.TimingAudit.Passes {
+		t.Fatalf("review diagnostics were lost on load: %+v", corroboration)
 	}
 	// A candidate can be confirmed even when accepting its placement would
 	// change an existing group. Confirmation does not rewrite timing models.

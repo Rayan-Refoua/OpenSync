@@ -9,11 +9,20 @@ import (
 
 func TestResourceSettingsRejectUnenforceableValues(t *testing.T) {
 	s := DefaultResourceSettings()
+	if s.Workers != 0 {
+		t.Fatalf("default synchronization must use automatic CPU concurrency, got %d", s.Workers)
+	}
 	if err := ValidateResourceSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	limited := s
+	limited.Workers = 1
+	if err := ValidateResourceSettings(limited); err != nil {
 		t.Fatal(err)
 	}
 	for _, change := range []func(*ResourceSettings){
 		func(s *ResourceSettings) { s.MemoryMiB = 0 },
+		func(s *ResourceSettings) { s.Workers = -1 },
 		func(s *ResourceSettings) { s.Workers = runtime.NumCPU() + 1 },
 		func(s *ResourceSettings) { s.Background = "unbounded" },
 		func(s *ResourceSettings) { s.DecodeWorkers = 0 },

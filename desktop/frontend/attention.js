@@ -29,6 +29,8 @@ export function setupAttention(h) {
   function open(preselect) {
     const p = h.state.project;
     if (!p?.path) return;
+    const deferred = p.graph?.analysis_policy?.lateRefinement === "deferred";
+    $("retryBroader").checked = !deferred;
     selected.clear();
     const requested = h.state.retrySelection?.size ? h.state.retrySelection : new Set([h.state.selected]);
     const decisions = p.graph?.manual_candidate_decisions || {};
@@ -41,7 +43,7 @@ export function setupAttention(h) {
     list.replaceChildren();
     reference.replaceChildren();
     const refs = p.clips.filter((c) => c.audio && !c.missing && !rejected(c) && ["supported", "validated"].includes(c.state));
-    if (refs.length) reference.add(new Option("All placed audio references", ""));
+    if (refs.length || deferred) reference.add(new Option(deferred ? "All eligible audio references" : "All placed audio references", ""));
     for (const c of refs) reference.add(new Option(c.name, String(c.index)));
 
     const rows = p.clips.filter((c) => c.missing || eligible(c) || c.state === "unresolved" || c.state === "provisional" || confirmations.has(c.index) || audits.has(c.index));
@@ -118,7 +120,9 @@ export function setupAttention(h) {
         return;
       }
       h.setProject(result.project, false);
-      const proposal = result.project.manualCandidates.find((c) => clips.includes(c.query) && c.status === "retry_acoustic_candidate" && !result.project.graph?.manual_candidate_decisions?.[c.id]);
+      const proposal = result.project.manualCandidates.find((c) => clips.includes(c.query) &&
+        ["retry_acoustic_candidate", "retry_timing_review_required"].includes(c.status) &&
+        !result.project.graph?.manual_candidate_decisions?.[c.id]);
       if (proposal) h.matchReview.open(proposal.query, proposal.id);
       h.message(`Saved ${result.added} new match candidates for review`);
     });

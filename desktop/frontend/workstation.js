@@ -6,6 +6,7 @@ import {
 } from "./shortcuts.js";
 import { CameraMonitor } from "./monitor.js";
 import { clamp } from "./core.js";
+import { addReviewActionHelp } from "./review-action-help.js";
 import { currentReport } from "./status.js";
 import { addSettingHelp } from "./settings-help.js";
 import { applySyncSetup, syncPresets, syncSetupAnswers } from "./sync-setup.js";
@@ -25,7 +26,7 @@ export function setupWorkstation(h) {
       mode: "clips",
       resources: {
         memoryMiB: 4096,
-        workers: 8,
+        workers: 0,
         background: "balanced",
         decodeWorkers: 2,
         thumbnailWorkers: 1,
@@ -104,6 +105,18 @@ export function setupWorkstation(h) {
   }
   const reviewActions = $("reviewActions");
   reviewActions.append($("nextAttention"), $("findClip"), document.querySelector(".projectActions"));
+  addReviewActionHelp({
+    addChronological: ["Add chronological placements",
+      "Uses saved dates, recording durations, and nearby placements to estimate where unresolved clips belong. Available in Chronological mode with file-time placement enabled. It saves the estimates as a review revision. Use it to restore event order when audio evidence is sparse."],
+    rebuildSolution: ["Re-evaluate saved evidence",
+      "Rebuilds the timeline from evidence already stored in the project using the current mode and file-time setting. It preserves explicit rejections and saves a new revision. Use it to compare placement policies without extracting audio again."],
+    undoReview: ["Undo review change",
+      "Makes the current revision’s parent active. Both versions remain available in Solution history. Use it to roll back the last review decision or timeline revision."],
+    solutionHistory: ["Solution history",
+      "Lists the original solution and saved review revisions. Select a revision to make it active and compare its timeline or export it. This reuses the existing acoustic evidence."],
+    resyncProject: ["Re-sync current sources",
+      "Starts a fresh synchronization of the open project’s original recordings using the current sync settings. It carries forward explicit manual rejections. Use it when a new audio search is needed. The operation can take as long as a regular sync."],
+  }, h.stop);
   for (const label of $("settingsForm").querySelectorAll("label")) {
     const control = label.querySelector("input, select");
     if (!control) continue;
@@ -121,6 +134,7 @@ export function setupWorkstation(h) {
     f.elements.recovery.value = config.analysis?.recovery || "balanced";
     f.elements.readMode.value = config.analysis?.readMode || "auto";
     f.elements.timingProfiles.value = config.analysis?.timingProfiles || "auto";
+    f.elements.lateRefinement.value = config.analysis?.lateRefinement || "full";
     f.elements.globalTiming.checked = !!config.analysis?.globalTiming;
     f.elements.readers.value = config.analysis?.readers || "auto";
     f.elements.minWave.value = config.analysis?.verification?.minWave || 0.1;
@@ -338,6 +352,7 @@ export function setupWorkstation(h) {
           disableSearchShortcuts: !e.target.elements.searchShortcuts.checked,
           readMode: e.target.elements.readMode.value,
           timingProfiles: e.target.elements.timingProfiles.value,
+          lateRefinement: e.target.elements.lateRefinement.value,
           globalTiming: e.target.elements.globalTiming.checked,
           readers: e.target.elements.readers.value,
           verification: {
@@ -452,6 +467,10 @@ export function setupWorkstation(h) {
       const path = await h.api().ExportProjectXML();
       if (path) h.message("Premiere XML saved: " + path);
     });
+  $("exportOTIO").onclick = () => h.action(async () => {
+    const path = await h.api().ExportProjectOTIO();
+    if (path) h.message("OpenTimelineIO saved: " + path);
+  });
   $("solutionHistory").onclick = () =>
     h.action(async () => {
       const list = $("historyList");
@@ -701,6 +720,7 @@ export function setupWorkstation(h) {
       "rebuildSolution",
       "solutionHistory",
       "exportXML",
+      "exportOTIO",
       "resyncProject",
     ])
       $(id).disabled = !!s.running || !h.state.project?.path;

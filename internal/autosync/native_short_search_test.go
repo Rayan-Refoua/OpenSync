@@ -1,12 +1,69 @@
 package autosync
 
 import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"math"
+	"os"
 	"path/filepath"
 	"testing"
+
+	"opensync/internal/audio"
+	"opensync/internal/researchmatch"
 )
 
-func shortTestAnalyzer(t *testing.T, reference, query []int16) *NativeAnalyzer {
+// The optional WAVs must contain mono 16 kHz PCM prepared identically for both builds.
+func BenchmarkShortPartitionSearch(b *testing.B) {
+	refPath, queryPath := os.Getenv("OPENSYNC_BENCH_REFERENCE"), os.Getenv("OPENSYNC_BENCH_QUERY")
+	var a *NativeAnalyzer
+	if refPath == "" && queryPath == "" {
+		ref := fixtureNoise(125, 87171)
+		first := 59*16000 + 4985
+		a = shortTestAnalyzer(b, ref, ref[first:first+5*16000])
+	} else {
+		a = NewNativeAnalyzer([]MediaRecord{
+			{Cache: refPath, Duration: benchmarkWAVDuration(b, refPath)},
+			{Cache: queryPath, Duration: benchmarkWAVDuration(b, queryPath)},
+		})
+		b.Cleanup(a.Close)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	var result *NativeProfile
+	for i := 0; i < b.N; i++ {
+		var err error
+		result, err = a.shortPartitionProfile(0, 1)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.StopTimer()
+	if result == nil {
+		b.Fatal("benchmark pair did not enter short timing search")
+	}
+	if refPath == "" && (result.Model == nil || math.Abs(result.Model.Offset-(59+4985./16000)) > .002) {
+		b.Fatal("synthetic placement missed its known offset")
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Logf("profile SHA-256 %x (%s)", sha256.Sum256(data), result.Status)
+}
+
+func benchmarkWAVDuration(b *testing.B, path string) float64 {
+	b.Helper()
+	wav, err := audio.Open(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer wav.Close()
+	return float64(wav.Frames()) / 16000
+}
+
+func shortTestAnalyzer(t testing.TB, reference, query []int16) *NativeAnalyzer {
 	t.Helper()
 	root := t.TempDir()
 	records := []MediaRecord{}
@@ -21,6 +78,48 @@ func shortTestAnalyzer(t *testing.T, reference, query []int16) *NativeAnalyzer {
 	a := NewNativeAnalyzer(records)
 	t.Cleanup(a.Close)
 	return a
+}
+
+func TestLateTimingReusesShortPartitionEvidence(t *testing.T) {
+	a := shortTestAnalyzer(t, fixtureNoise(70, 87171), fixtureNoise(4, 332))
+	ctx := context.Background()
+	seed := func(out string, peaks ...researchmatch.DistributedPeak) {
+		t.Helper()
+		report := NativeDistributedReport{Pairs: []NativeDistributedPair{{
+			Reference: 0, Query: 1,
+			DistributedResult: researchmatch.DistributedResult{Peaks: peaks},
+		}}}
+		if err := writeJSON(filepath.Join(out, "distributed-discovery.json"), report); err != nil {
+			t.Fatal(err)
+		}
+	}
+	firstPeak := researchmatch.DistributedPeak{Offset: 7, Score: .21}
+	newPeak := researchmatch.DistributedPeak{Offset: 33, Score: .19}
+	out := t.TempDir()
+	seed(out, firstPeak)
+	initial, err := a.runProfiles(ctx, out, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(out, firstPeak, newPeak)
+	reused, err := a.runProfiles(ctx, out, nil, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshOut := t.TempDir()
+	seed(freshOut, firstPeak, newPeak)
+	fresh, err := a.runProfiles(ctx, freshOut, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reused) != 1 || len(reused[0].Profiles) != 3 || a.reusedShortProfiles.Load() != 1 {
+		t.Fatalf("expected two candidate profiles and one reused short search, got %+v", reused)
+	}
+	got, gotErr := json.Marshal(reused)
+	want, wantErr := json.Marshal(fresh)
+	if gotErr != nil || wantErr != nil || !bytes.Equal(got, want) {
+		t.Fatalf("reused short search changed evidence (%v, %v)", gotErr, wantErr)
+	}
 }
 
 func TestShortPartitionKnownOffsetsAndBoundaries(t *testing.T) {

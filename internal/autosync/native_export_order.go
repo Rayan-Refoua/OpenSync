@@ -1,34 +1,30 @@
 package autosync
 
-import "strings"
-
 // Only reorder disconnected blocks. A cycle leaves the remaining blocks in
 // their deterministic fallback order. No successor link sets a time offset.
-func orderUnmatchedComponents(records []MediaRecord, placements []NativePlacement, components []int) []int {
+func OrderUnmatchedComponents(records []MediaRecord, byRecording map[int]int, components []int) []int {
 	groups, keys := continuitySeries(records)
-	byRecording := map[int]int{}
-	for _, p := range placements {
-		if strings.HasPrefix(p.Status, "unresolved") {
-			byRecording[p.Recording] = p.Component
-		}
-	}
 	dependencies := map[int]map[int]bool{}
 	for _, key := range keys {
 		series := groups[key]
-		for i := 1; i < len(series); i++ {
-			a, b := series[i-1], series[i]
-			if b.sequence == a.sequence || (i > 1 && series[i-2].sequence == a.sequence) || (i+1 < len(series) && series[i+1].sequence == b.sequence) {
+		var previous int
+		havePrevious := false
+		for i, entry := range series {
+			if (i > 0 && series[i-1].sequence == entry.sequence) ||
+				(i+1 < len(series) && series[i+1].sequence == entry.sequence) {
 				continue
 			}
-			x, xok := byRecording[a.id]
-			y, yok := byRecording[b.id]
-			if !xok || !yok || x == y {
+			component, ok := byRecording[entry.id]
+			if !ok {
 				continue
 			}
-			if dependencies[y] == nil {
-				dependencies[y] = map[int]bool{}
+			if havePrevious && previous != component {
+				if dependencies[component] == nil {
+					dependencies[component] = map[int]bool{}
+				}
+				dependencies[component][previous] = true
 			}
-			dependencies[y][x] = true
+			previous, havePrevious = component, true
 		}
 	}
 	ordered := make([]int, 0, len(components))

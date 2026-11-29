@@ -16,13 +16,13 @@ The project combines a native synchronization engine with a desktop timeline for
 
 **Our goal is to build a reliable, high-performance, freely available alternative to proprietary synchronization tools, without compromising transparency or source-media integrity.**
 
-> **Project status — Public beta**
+> **Latest release — OpenSync 0.2.0**
 >
-> OpenSync currently includes a native Go synchronization engine, a Windows desktop workstation, an interactive waveform timeline, buffered multicamera monitoring, review revisions, configurable sync/export policies, and Premiere-compatible XML export. The first public beta is available as a portable Windows x64 package.
+> OpenSync 0.2.0 is the first stable release of the Windows x64 workstation and native Go CLI. It adds OpenTimelineIO export alongside Premiere XML, faster acoustic timing searches, and a Match Review workflow that saves a full session as one revision.
 >
-> This beta is intended for evaluation with reviewed timelines. The engine acceptance benchmark remains advisory and has known gaps; Premiere XML has structural checks but is not certified across all Premiere versions, media types, or production workflows. See [known limits and benchmark results](docs/ENGINE-ACCEPTANCE.md) before relying on a result without review.
+> Review uncertain placements before exporting. See [known limits and benchmark results](docs/ENGINE-ACCEPTANCE.md) for synchronization coverage and editor validation.
 >
-> Download [OpenSync v0.1.0-beta.1](https://github.com/Rayan-Refoua/OpenSync/releases/tag/v0.1.0-beta.1) or browse [all releases](https://github.com/Rayan-Refoua/OpenSync/releases).
+> Download [OpenSync v0.2.0](https://github.com/Rayan-Refoua/OpenSync/releases/tag/v0.2.0) or browse [all releases](https://github.com/Rayan-Refoua/OpenSync/releases).
 
 ---
 
@@ -38,7 +38,7 @@ Our priorities are:
 - **Clock-drift handling:** Evaluate constant, affine, and piecewise timing relationships where justified by the available measurements.
 - **Non-destructive processing:** Keep original recordings unchanged and store synchronization decisions separately.
 - **Professional timeline inspection:** Navigate synchronized recordings, inspect waveforms, audition audio, and review multiple camera feeds.
-- **Editor interoperability:** Save OpenSync projects and export Premiere-compatible XML timelines.
+- **Editor interoperability:** Save OpenSync projects and export Premiere-compatible XML or OpenTimelineIO timelines.
 - **Offline-first architecture:** Run synchronization locally without a cloud service or subscription.
 - **Reproducible engineering:** Use deterministic tests, independent verification, performance measurements, and documented limitations.
 
@@ -59,7 +59,7 @@ OpenSync does not assume that every recording can be synchronized. A result that
 | File-time placement in chronological mode                    | Optional, bounded, and explicitly provisional         |
 | Audio refinement of eligible file-time estimates             | Implemented; retains chronological uncertainty        |
 | Native `.opensync` project format                           | Implemented                                          |
-| Windows desktop timeline                                    | Working beta                                        |
+| Windows desktop timeline                                    | Available in the portable release                    |
 | Waveform rendering and navigation                           | Implemented                                          |
 | Synchronized audio audition                                 | Implemented                                          |
 | Multicamera preview monitor                                 | Implemented; bounded performance testing             |
@@ -67,9 +67,9 @@ OpenSync does not assume that every recording can be synchronized. A result that
 | Premiere-compatible FCP7 XML export                         | Implemented; real-editor validation ongoing          |
 | Audio drift-correction WAVs for eligible recorder tracks    | Implemented; configurable lead/lag tolerances        |
 | Timeline filename search and project drag-and-drop          | Implemented                                          |
-| Additional NLE interchange formats                          | Planned                                              |
+| OpenTimelineIO (.otio) export                              | Available in GUI and CLI                             |
 | General-purpose manual timeline editing                     | Not yet implemented                                  |
-| Packaged public releases                                    | Windows x64 portable beta available                 |
+| Packaged public releases                                    | Windows x64 portable                                |
 
 The available functionality is more extensive than this summary. Technical details and limitations are maintained in the [documentation directory](docs/).
 
@@ -158,7 +158,7 @@ For implementation details, see [Native Go migration](docs/NATIVE-GO-MIGRATION.m
 
 ## Windows desktop workstation
 
-The optional [GPU review tool](docs/guide/gpu-review.md) is available through a separate GitHub Release download. Use it to compare provisional offsets in a saved project. The standard app and CLI work without the accelerator.
+Choose **Export → Export OTIO** for an OpenTimelineIO timeline. The CLI equivalent is `opensync-cli export path/to/OpenSync.opensync --format otio --output Export`. The separate-sequence policy writes unresolved clips to `OpenSync-Unresolved.otio`. OTIO references external media and represents multichannel audio as a source clip on an audio track. Channel mapping and linked editing depend on the importing editor.
 
 The desktop provides a graphical environment for synchronization and review.
 
@@ -207,7 +207,7 @@ See [Desktop documentation](docs/DESKTOP.md) for controls, playback architecture
 
 ## Getting started
 
-### Windows — Prebuilt beta
+### Windows — Portable release
 
 Check the [Releases page](https://github.com/Rayan-Refoua/OpenSync/releases) for an available Windows build.
 
@@ -219,7 +219,7 @@ For a packaged release:
 4. Add recordings and run synchronization.
 5. Inspect uncertain or unresolved results before exporting.
 
-The current published build is [v0.1.0-beta.1](https://github.com/Rayan-Refoua/OpenSync/releases/tag/v0.1.0-beta.1). It is a portable Windows x64 beta. Launch the application from the extracted folder.
+The current build is [v0.2.0](https://github.com/Rayan-Refoua/OpenSync/releases/tag/v0.2.0). Launch the application from the extracted folder.
 
 Install FFmpeg and FFprobe separately. Put both executables in `runtime/bin` beside the application or make them available through Windows PATH.
 
@@ -474,7 +474,7 @@ Near-term priorities include:
 
 Longer-term goals include broader platform support, more capable manual timeline intervention, and professional-grade interoperability across editing applications.
 
-These are development goals, not guarantees that the features are available in the current beta.
+The feature table above lists what is available in the current release.
 
 ## Contributing
 

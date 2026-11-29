@@ -50,7 +50,7 @@ func TestShortMediaDiagnostic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profiles, err := a.runProfiles(ctx, out, nil)
+	profiles, err := a.runProfiles(ctx, out, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestShortMediaDiagnostic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profiles, err = a.runProfiles(ctx, out, nil)
+	profiles, err = a.runProfiles(ctx, out, nil, profiles)
 	if err != nil {
 		t.Fatal(err)
 	}
