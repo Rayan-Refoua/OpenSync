@@ -101,3 +101,28 @@ interpretation in the research handoff does not describe this baseline XML.
 C0565 needs particular human review. Validation now comprises 41 Python tests,
 Go tests, Go vet and the structural export audit; Premiere review remains user
 work, with no UI automation.
+
+## Reference FFT reuse benchmark
+
+Each search tile reuses the reference spectrum and normalization sums across
+query sections and channel comparisons. The search recomputes the spectrum
+if the FFT length changes. Cached buffers live for the tile's computation.
+
+Single-core medians from three alternating trials on an i9-13900K, with
+three searches per trial and baseline commit `6e4a233`:
+
+| Search | Baseline | FFT reuse | Allocated bytes per search |
+| --- | ---: | ---: | ---: |
+| Synthetic 30 s query in 480 s reference | 160.2 ms | 112.1 ms | 201.4 MB → 63.9 MB |
+| C0561 / Hyperdeck 0002, full reference | 2.823 s | 1.953 s | 3,204.6 MB → 1,036.1 MB |
+
+The serialized candidate reports matched byte for byte across both builds
+for each fixture. The real pair's leading discovery candidate was 1116.29 s.
+Timings cover search on prepared features. Allocated bytes are cumulative
+allocation volume per search. Peak process memory and end-to-end project
+runtime were outside this measurement.
+
+From the repository root, run
+`python tools/benchmark_distributed_fft.py 6e4a233 <new-output-directory>`.
+Add `--media <reference-media> <query-media>` to prepare mono features once
+with FFmpeg and time the real-media search.

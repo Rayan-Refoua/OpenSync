@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/cmplx"
 	"os"
 	"sort"
 
@@ -225,7 +226,21 @@ func DistributedSections(frames int) []DistributedSection {
 // Valid Pearson correlation, with centering of both local inputs. Silence is
 // zero evidence, and roundoff cannot create an arbitrarily large score.
 func distributedCorrelation(r, q []float64) ([]float64, error) {
-	if len(q) > len(r) {
+	ref := distributedReference{samples: r}
+	var scratch []complex128
+	return ref.correlate(q, &scratch)
+}
+
+// One reference band/channel within a tile. A different FFT padding length
+// invalidates the spectrum, but not the time-domain normalization sums.
+type distributedReference struct {
+	samples       []float64
+	spectrum      []complex128
+	sums, squares []float64
+}
+
+func (r *distributedReference) correlate(q []float64, scratch *[]complex128) ([]float64, error) {
+	if len(q) == 0 || len(q) > len(r.samples) {
 		return nil, nil
 	}
 	mean := 0.
@@ -233,26 +248,56 @@ func distributedCorrelation(r, q []float64) ([]float64, error) {
 		mean += v
 	}
 	mean /= float64(len(q))
-	centered := make([]float64, len(q))
 	energy := 0.
-	for i, v := range q {
-		centered[i] = v - mean
-		energy += centered[i] * centered[i]
+	for _, v := range q {
+		centered := v - mean
+		energy += centered * centered
 	}
-	result := make([]float64, len(r)-len(q)+1)
+	result := make([]float64, len(r.samples)-len(q)+1)
 	if energy < 1e-14 {
 		return result, nil
 	}
-	dots, err := crossDots(r, centered)
+	size, err := nextPow2(len(r.samples) + len(q) - 1)
 	if err != nil {
 		return nil, err
 	}
-	s, ss := prefix(r)
+	if len(r.spectrum) != size {
+		r.spectrum = make([]complex128, size)
+		for i, v := range r.samples {
+			r.spectrum[i] = complex(v, 0)
+		}
+		if err := dsp.FFT(r.spectrum); err != nil {
+			r.spectrum = nil
+			return nil, err
+		}
+	}
+	if r.sums == nil {
+		r.sums, r.squares = prefix(r.samples)
+	}
+	if cap(*scratch) < size {
+		*scratch = make([]complex128, size)
+	}
+	b := (*scratch)[:size]
+	for i := range q {
+		b[i] = complex(q[len(q)-1-i]-mean, 0)
+	}
+	clear(b[len(q):])
+	if err := dsp.FFT(b); err != nil {
+		return nil, err
+	}
+	for i := range b {
+		b[i] = cmplx.Conj(r.spectrum[i] * b[i])
+	}
+	if err := dsp.FFT(b); err != nil {
+		return nil, err
+	}
+	s, ss := r.sums, r.squares
 	n := len(q)
 	for i := range result {
 		variance := ss[i+n] - ss[i] - (s[i+n]-s[i])*(s[i+n]-s[i])/float64(n)
 		if variance > 1e-14 {
-			result[i] = math.Max(-1, math.Min(1, dots[i+n-1]/math.Sqrt(variance*energy)))
+			dot := real(cmplx.Conj(b[i+n-1])) / float64(size)
+			result[i] = math.Max(-1, math.Min(1, dot/math.Sqrt(variance*energy)))
 		}
 	}
 	return result, nil
@@ -397,6 +442,11 @@ func searchDistributed(ref, query *DistributedFile, omitBand, omitSection int, s
 			}
 			curves := make([][]float64, len(sections))
 			available := make([][]bool, len(sections))
+			references := make([]distributedReference, len(r))
+			for i, samples := range r {
+				references[i].samples = samples
+			}
+			var scratch []complex128
 			for si, section := range sections {
 				curves[si] = make([]float64, last-base)
 				available[si] = make([]bool, last-base)
@@ -413,7 +463,7 @@ func searchDistributed(ref, query *DistributedFile, omitBand, omitSection int, s
 					// permitted to contribute a separate corroboration vote.
 					for rc := 0; rc < ref.Channels; rc++ {
 						for qc := 0; qc < query.Channels; qc++ {
-							corr, err := distributedCorrelation(r[rc*5+b], q[qc*5+b][section.First:section.First+section.Count])
+							corr, err := references[rc*5+b].correlate(q[qc*5+b][section.First:section.First+section.Count], &scratch)
 							if err != nil {
 								return err
 							}

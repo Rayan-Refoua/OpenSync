@@ -93,7 +93,7 @@ func TestOnsetSearchRequiresReservedSections(t *testing.T) {
 	}
 }
 
-func featureFixture(t *testing.T, path string, channels int, values [][]float64) *DistributedFile {
+func featureFixture(t testing.TB, path string, channels int, values [][]float64) *DistributedFile {
 	t.Helper()
 	f, err := os.Create(path)
 	if err != nil {
