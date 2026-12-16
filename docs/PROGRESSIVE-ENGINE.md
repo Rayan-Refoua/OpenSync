@@ -254,3 +254,32 @@ Both runs discovered 124 pairs and evaluated 1,153 hypotheses.
 The comparator found no changed project payload fields and identical
 Premiere XML. This measures preservation on the subset, not ground
 truth or performance on projects dominated by successful short fits.
+
+### Paired transforms and final PCM block reuse
+
+Using the same commands and subset, the next experiments produced:
+
+| Revision / experiment | Total | Timing passes | Distributed remainder | Peak GiB |
+|---|---:|---:|---:|---:|
+| c580b3c | 56.48 s | 28.56 s | 15.94 s | 6.24 |
+| 3f84b0a | 40.60 s | 18.88 s | 9.41 s | 4.18 |
+| Paired FFT | 29.61 s | 7.79 s | 9.67 s | 3.30 |
+| Paired FFT with speculative master preparation (discarded) | 29.67 s | 7.54 s | 8.59 s | 3.72 |
+| Paired FFT with final PCM block reuse | 23.96 s | 7.89 s | 3.74 s | 2.87 |
+
+Two real reference phases share the real and imaginary parts of a
+complex transform. The query kernel is real. Only fully overlapped
+lags are consumed, so circular wrap cannot reach any used score.
+All eight phases are evaluated. Arithmetic can differ at floating
+point roundoff level. The direct single-window path uses this
+optimization unless --no-search-shortcuts is set.
+
+Fingerprinting advances 50 s per 60 s window. When the stream ends
+inside the final 10 s overlap, retain that suffix under the next PCM
+block key in the bounded working set, without adding a fingerprint.
+The benchmark went from one additional window decode to zero. This
+benefit depends on source duration, decoder seek cost and available
+memory. No persistent media cache is required.
+
+All rows preserved the project comparison and XML hash on this subset.
+These are individual measurements, not estimates of typical speedup.

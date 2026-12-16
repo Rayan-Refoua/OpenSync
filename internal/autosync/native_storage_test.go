@@ -61,10 +61,16 @@ func TestAnalysisWorkspaceCannotReadOrWriteDisk(t *testing.T) {
 }
 
 func TestDirectAndCachedPCMAndFingerprintsAgree(t *testing.T) {
+	for _, frames := range []int{101*16000 + 813, 110 * 16000, 111*16000 + 813} {
+		t.Run(fmt.Sprint(frames), func(t *testing.T) { checkDirectFingerprintTail(t, frames) })
+	}
+}
+
+func checkDirectFingerprintTail(t *testing.T, frames int) {
 	root := integrationFolder(t)
 	source := filepath.Join(root, "source.wav")
 	// Multiple windows, fractional tail, negative polarity, and resampling.
-	if err := writeFixtureWAV(source, fixtureNoise(112, 5566)[:111*16000+813]); err != nil {
+	if err := writeFixtureWAV(source, fixtureNoise(112, 5566)[:frames]); err != nil {
 		t.Fatal(err)
 	}
 	encoded := filepath.Join(root, "stereo-44100.flac")
@@ -104,10 +110,20 @@ func TestDirectAndCachedPCMAndFingerprintsAgree(t *testing.T) {
 	defer a.Close()
 	b := NewNativeAnalyzer(cached)
 	defer b.Close()
+	// Block 100s can be a partial overlap, an exact overlap or the start
+	// of another fingerprint window. None should require another decode.
+	tail, err := a.read(0, 100, .9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := b.read(0, 100, .9)
+	if err != nil || !reflect.DeepEqual(tail, expected) || memoryWorkspace(ctx).audio.misses.Load() != 0 {
+		t.Fatalf("final overlap was lost or decoded twice: %v", err)
+	}
 	// Force the streaming window path, rather than the small-clip RAM working set.
 	memoryWorkspace(ctx).audio.Close()
 	memoryWorkspace(ctx).audio = newDirectAudio()
-	for _, start := range []float64{0, 20.136, 60.123, 108.001} {
+	for _, start := range []float64{0, 20.136, 60.123, min(108.001, direct[0].Duration-2)} {
 		x, e := a.read(0, start, 1.87)
 		if e != nil {
 			t.Fatal(e)

@@ -160,6 +160,11 @@ func directFingerprintIndex(ctx context.Context, records []MediaRecord, out stri
 						samples := append(overlap, fresh...)
 						if !direct {
 							memoryWorkspace(ctx).audio.retain(audioWindowKey(r.ID, first), samples)
+							// PCM requests use 50s blocks, while fingerprint windows span
+							// 60s. The final overlap may have no following fingerprint job.
+							if err != nil && len(samples) > 50*16000 {
+								memoryWorkspace(ctx).audio.retain(audioWindowKey(r.ID, first+50*16000), append([]int16(nil), samples[50*16000:]...))
+							}
 						}
 						if len(samples) >= 16000 {
 							select {
@@ -179,6 +184,9 @@ func directFingerprintIndex(ctx context.Context, records []MediaRecord, out stri
 						var next [2]byte
 						n, err = io.ReadFull(source, next[:])
 						if err == io.EOF {
+							if !direct {
+								memoryWorkspace(ctx).audio.retain(audioWindowKey(r.ID, first), overlap)
+							}
 							break
 						}
 						if err != nil {
