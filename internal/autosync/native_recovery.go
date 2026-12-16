@@ -18,6 +18,8 @@ type envelopeCache struct {
 	Features [3][]float32 `json:"features"`
 }
 
+type envelopeTileKey struct{}
+
 // Only the explicitly enabled disk cache retains pair checkpoints. Empty
 // candidates mean this exact full-range search finished without a proposal.
 func (a *NativeAnalyzer) cachedEnvelopePair(ctx context.Context, out string, pair NativePair, features [][3][]float32) ([]NativeCandidate, error) {
@@ -175,6 +177,7 @@ func envelopeCandidatesScheduled(ctx context.Context, reference, query [3][]floa
 		}
 	}
 	var candidates []NativeCandidate
+	cache, _ := ctx.Value(envelopeTileKey{}).(*researchmatch.SpectrumCache)
 	for _, first := range starts {
 		var q [3][]float64
 		var energy [3]float64
@@ -217,7 +220,7 @@ func envelopeCandidatesScheduled(ctx context.Context, reference, query [3][]floa
 			for i := range r {
 				r[i] = float64(reference[b][begin+i])
 			}
-			dots, err := researchmatch.CorrelationDots(r, q[b])
+			dots, err := cache.EnvelopeDots(reference[b][begin:end+width-1], q[b])
 			if err != nil {
 				errors[job] = err
 				return
@@ -387,6 +390,7 @@ func (a *NativeAnalyzer) recover(ctx context.Context, edges []*PairEvidence, out
 		}
 	}
 	errs = make([]error, len(pairs))
+	ctx = context.WithValue(ctx, envelopeTileKey{}, researchmatch.NewSpectrumCache(min(64<<20, int(availableMemory()/64))))
 	jobs = make(chan int)
 	for w := 0; w < min(8, nativeWorkers(len(pairs))); w++ {
 		wg.Add(1)
@@ -398,7 +402,20 @@ func (a *NativeAnalyzer) recover(ctx context.Context, edges []*PairEvidence, out
 			}
 		}()
 	}
-	for i := range pairs {
+	// Group work by reference to keep its spectra resident. Results are
+	// still consumed in the original query order.
+	order := make([]int, len(pairs))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		left, right := pairs[order[i]], pairs[order[j]]
+		if left.Reference == right.Reference {
+			return len(features[left.Query][0]) > len(features[right.Query][0])
+		}
+		return left.Reference < right.Reference
+	})
+	for _, i := range order {
 		jobs <- i
 	}
 	close(jobs)

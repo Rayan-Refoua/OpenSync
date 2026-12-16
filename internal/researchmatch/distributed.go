@@ -295,7 +295,7 @@ func DistributedSections(frames int) []DistributedSection {
 func distributedCorrelation(r, q []float64) ([]float64, error) {
 	ref := distributedReference{samples: r}
 	var scratch []complex128
-	return ref.correlate(q, &scratch)
+	return ref.correlate(q, &scratch, nil)
 }
 
 // One reference band/channel within a tile. A different FFT padding length
@@ -306,7 +306,7 @@ type distributedReference struct {
 	sums, squares []float64
 }
 
-func (r *distributedReference) correlate(q []float64, scratch *[]complex128) ([]float64, error) {
+func (r *distributedReference) correlate(q []float64, scratch *[]complex128, cache *SpectrumCache) ([]float64, error) {
 	if len(q) == 0 || len(q) > len(r.samples) {
 		return nil, nil
 	}
@@ -345,15 +345,18 @@ func (r *distributedReference) correlate(q []float64, scratch *[]complex128) ([]
 		*scratch = make([]complex128, size)
 	}
 	b := (*scratch)[:size]
-	for i := range q {
-		b[i] = complex(q[len(q)-1-i]-mean, 0)
-	}
-	clear(b[len(q):])
-	if err := dsp.FFT(b); err != nil {
+	spectrum, err := cache.load(spectrumKey{&q[0], len(q), size}, func() ([]complex128, error) {
+		s := make([]complex128, size)
+		for i := range q {
+			s[i] = complex(q[len(q)-1-i]-mean, 0)
+		}
+		return s, dsp.FFT(s)
+	})
+	if err != nil {
 		return nil, err
 	}
 	for i := range b {
-		b[i] = cmplx.Conj(r.spectrum[i] * b[i])
+		b[i] = cmplx.Conj(r.spectrum[i] * spectrum[i])
 	}
 	if err := dsp.FFT(b); err != nil {
 		return nil, err
@@ -484,6 +487,7 @@ func searchDistributed(ref, query *DistributedFile, omitBand, omitSection int, s
 	}
 	tiles := distributedTiles(ref.Frames, query.Frames, excluded)
 	tileCount := len(tiles)
+	queryCache := NewSpectrumCache(16 << 20)
 	for batch := 0; batch < tileCount; batch += 32 {
 		count := min(32, tileCount-batch)
 		outputs := make([]tileResult, count)
@@ -530,7 +534,7 @@ func searchDistributed(ref, query *DistributedFile, omitBand, omitSection int, s
 					// permitted to contribute a separate corroboration vote.
 					for rc := 0; rc < ref.Channels; rc++ {
 						for qc := 0; qc < query.Channels; qc++ {
-							corr, err := references[rc*5+b].correlate(q[qc*5+b][section.First:section.First+section.Count], &scratch)
+							corr, err := references[rc*5+b].correlate(q[qc*5+b][section.First:section.First+section.Count], &scratch, queryCache)
 							if err != nil {
 								return err
 							}
