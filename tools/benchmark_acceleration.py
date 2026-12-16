@@ -14,6 +14,51 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def audit_windows(payload):
+    """Keep distinct observation roles and repeated windows separate."""
+    windows = {}
+    seen = Counter()
+    for pair in payload.get("validated_relations", []):
+        prefix = pair["reference"], pair["query"]
+        profile = pair.get("multilevel_profile") or {}
+        validation = pair.get("validation") or {}
+        for role in ("audit", "selection", "training", "validation"):
+            group = (
+                validation.get("observations")
+                if role == "validation"
+                else profile.get(role)
+            )
+            for m in group or []:
+                if m is None:
+                    continue
+                key = (*prefix, role, m["query_time"], m["window"])
+                seen[key] += 1
+                windows[(*key, seen[key])] = m
+    return windows
+
+
+def compare_windows(a, b):
+    left, right = audit_windows(a), audit_windows(b)
+    counters = Counter()
+    for key in left.keys() & right.keys():
+        role = key[2]
+        counters[role + ".common"] += 1
+        for field in (
+            "supported",
+            "passes",
+            "precise",
+            "phase_agrees",
+            "search_radius",
+        ):
+            if left[key].get(field) != right[key].get(field):
+                counters[role + "." + field] += 1
+    for key in left.keys() - right.keys():
+        counters[key[2] + ".removed"] += 1
+    for key in right.keys() - left.keys():
+        counters[key[2] + ".added"] += 1
+    return dict(sorted(counters.items()))
+
+
 def compare_projects(base, trial):
     def payload(directory):
         return json.loads(
@@ -76,6 +121,7 @@ def compare_projects(base, trial):
         "counts": dict(changed),
         "largest": worst,
         "models_equal": a["timing_models"] == b["timing_models"],
+        "matched_windows": compare_windows(a, b),
         "timing_models": changes("timing_models", ["recording"]),
         "validated_relations": changes("validated_relations", ["reference", "query"]),
         "fields": categories.most_common(12),

@@ -7,10 +7,32 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from benchmark_acceleration import ROOT, compare_projects, overlay
+from benchmark_acceleration import ROOT, compare_projects, compare_windows, overlay
 
 
 class BenchTest(unittest.TestCase):
+    def test_removed_window_does_not_shift_decision_comparison(self):
+        def sample(times):
+            return {
+                "validated_relations": [
+                    {
+                        "reference": 1,
+                        "query": 2,
+                        "validation": {
+                            "observations": [
+                                {"query_time": i, "window": 2, "passes": bool(i % 2)}
+                                for i in times
+                            ]
+                        },
+                    }
+                ]
+            }
+
+        self.assertEqual(
+            compare_windows(sample([1, 2, 3]), sample([2, 3])),
+            {"validation.common": 2, "validation.removed": 1},
+        )
+
     def test_evidence_diff_separates_roundoff_from_status_and_missing_records(self):
         with tempfile.TemporaryDirectory() as folder:
             a, b = Path(folder) / "a", Path(folder) / "b"
