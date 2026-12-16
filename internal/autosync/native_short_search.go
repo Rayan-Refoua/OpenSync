@@ -132,6 +132,11 @@ func (a *NativeAnalyzer) shortGlobalWindows(ref, query int, starts []float64, le
 		return results, nil
 	}
 	correlate := researchmatch.ParallelCorrelations(queries...)
+	paired := queries[0].PairedValidDots()
+	step := 1
+	if len(queries) == 1 && memoryWorkspace(a.ctx) != nil && !analysisSettings(a.ctx).DisableSearchShortcuts {
+		step = 2
+	}
 	const tile = 120000
 	tiles := make([]struct {
 		once    sync.Once
@@ -145,10 +150,11 @@ func (a *NativeAnalyzer) shortGlobalWindows(ref, query int, starts []float64, le
 		peaks[j] = make([][]shortPeak, count)
 	}
 	errs := make([]error, count)
-	a.computeTasks(count, func(job int) {
+	a.computeTasks(count/step, func(index int) {
+		job := index * step
 		t := &tiles[job/8]
 		defer func() {
-			if t.done.Add(1) == 8 {
+			if t.done.Add(int32(step)) == 8 {
 				t.samples = nil
 			}
 		}()
@@ -169,6 +175,19 @@ func (a *NativeAnalyzer) shortGlobalWindows(ref, query int, starts []float64, le
 		r := prepareWave(t.samples[phase:])
 		n := len(windows[0].wave)
 		if len(r) < n {
+			return
+		}
+		if step == 2 {
+			other := prepareWave(t.samples[phase+1:])
+			x, y, err := paired(r, other)
+			if err != nil {
+				errs[job] = err
+				return
+			}
+			peaks[0][job] = shortTilePeaks(r, x, windows[0], first, phase)
+			if len(other) >= n {
+				peaks[0][job+1] = shortTilePeaks(other, y, windows[0], first, phase+1)
+			}
 			return
 		}
 		dots, err := correlate(r)

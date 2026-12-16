@@ -31,6 +31,39 @@ func TestSharedReferencePreservesIndependentDots(t *testing.T) {
 	}
 }
 
+func TestPairedValidDots(t *testing.T) {
+	q := make([]float64, 11781)
+	for i := range q {
+		q[i] = math.Sin(float64(i) * .451)
+	}
+	run := PrepareCorrelationQuery(q).PairedValidDots()
+	for _, n := range []int{12001, 65536, 131072, 131073} {
+		x, y := make([]float64, n), make([]float64, n-1)
+		for i := range x {
+			x[i] = math.Cos(float64(i) * .451)
+		}
+		for i := range y {
+			y[i] = math.Sin(float64(i) * .192)
+		}
+		a, b, err := run(x, y)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for j, r := range [][]float64{x, y} {
+			got := [][]float64{a, b}[j]
+			want, err := CorrelationDots(r, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := len(q) - 1; i < len(r); i++ {
+				if math.Abs(got[i]-want[i]) > 1e-7 {
+					t.Fatalf("size %d channel %d index %d: %g vs %g", n, j, i, got[i], want[i])
+				}
+			}
+		}
+	}
+}
+
 func TestPreparedCorrelationMatchesOriginalAcrossPaddingChanges(t *testing.T) {
 	for _, queryLength := range []int{1, 7, 63, 1023, 2048} {
 		query := make([]float64, queryLength)

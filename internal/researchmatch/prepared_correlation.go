@@ -22,6 +22,57 @@ func PrepareCorrelationQuery(query []float64) *CorrelationQuery {
 	return &CorrelationQuery{query: query}
 }
 
+// PairedValidDots folds two real references into one complex convolution.
+// Only indices [len(query)-1,len(reference)) are valid: circular wrap lands
+// entirely before that interval. Each reference may differ in length.
+func (q *CorrelationQuery) PairedValidDots() func(x, y []float64) ([]float64, []float64, error) {
+	var mu sync.Mutex
+	spectra := map[int][]complex128{}
+	return func(x, y []float64) ([]float64, []float64, error) {
+		size, err := nextPow2(max(len(x), len(y), len(q.query)))
+		if err != nil {
+			return nil, nil, err
+		}
+		mu.Lock()
+		s := spectra[size]
+		if s == nil {
+			s, err = querySpectrum(q.query, size)
+			if err == nil {
+				spectra[size] = s
+			}
+		}
+		mu.Unlock()
+		if err != nil {
+			return nil, nil, err
+		}
+		z := make([]complex128, size)
+		for i, v := range x {
+			z[i] = complex(v, 0)
+		}
+		for i, v := range y {
+			z[i] = complex(real(z[i]), v)
+		}
+		if err = dsp.FFT(z); err != nil {
+			return nil, nil, err
+		}
+		for i, v := range z {
+			z[i] = cmplx.Conj(v * s[i])
+		}
+		if err = dsp.FFT(z); err != nil {
+			return nil, nil, err
+		}
+		a, b := make([]float64, len(x)), make([]float64, len(y))
+		scale := 1 / float64(size)
+		for i := range a {
+			a[i] = real(z[i]) * scale
+		}
+		for i := range b {
+			b[i] = -imag(z[i]) * scale
+		}
+		return a, b, nil
+	}
+}
+
 // ParallelDots shares immutable query transforms across workers.
 func (q *CorrelationQuery) ParallelDots() func([]float64) ([]float64, error) {
 	run := ParallelCorrelations(q)
