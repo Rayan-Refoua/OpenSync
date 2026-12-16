@@ -29,7 +29,28 @@ func (a *NativeAnalyzer) shortPartitionProfile(ref, query int) (*NativeProfile, 
 	}
 	result := &NativeProfile{Prior: NativePrior{Method: "short_partition_global_waveform"}, VerificationMode: "two_guarded_regions_full_reference_competition", Status: "insufficient_short_partition_evidence", Overlap: d - .1}
 	block := (d - .1) / 2
-	windows, err := a.shortGlobalWindows(ref, query, []float64{.05 + .02, .05 + block + .02}, block-.04)
+	starts := []float64{.05 + .02, .05 + block + .02}
+	policy := analysisSettings(a.ctx)
+	// Both windows must independently pass. On long references, defer the
+	// audit scan until the fit qualifies. Keep joint scans for persistent
+	// evidence, exhaustive analysis and small working sets to avoid rereads.
+	ws := memoryWorkspace(a.ctx)
+	if ws != nil && ws.audio != nil && rd >= 180 && roundFrame(rd*16000)*2 <= ws.audio.limit/4 &&
+		!policy.DisableSearchShortcuts && policy.Recovery != "forensic" && policy.TimingProfiles != "dense" {
+		first, err := a.shortGlobalWindow(ref, query, starts[0], block-.04)
+		if err != nil {
+			return nil, err
+		}
+		if first == nil {
+			return result, nil
+		}
+		result.ShortWindows = append(result.ShortWindows, first)
+		if !usableShortWindow(first, d, rd) {
+			return result, nil
+		}
+		starts = starts[1:]
+	}
+	windows, err := a.shortGlobalWindows(ref, query, starts, block-.04)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +63,7 @@ func (a *NativeAnalyzer) shortPartitionProfile(ref, query int) (*NativeProfile, 
 	first, second := result.ShortWindows[0], result.ShortWindows[1]
 	for _, w := range result.ShortWindows {
 		m := w.Measurement
-		if !m.Supported || w.PeakWidth > .025 || roundFrame(m.Offset*16000) < 0 || roundFrame((m.Offset+d)*16000) > roundFrame(rd*16000) {
+		if !usableShortWindow(w, d, rd) {
 			return result, nil
 		}
 		m.Offset = math.Max(0, math.Min(rd-d, m.Offset))
@@ -66,6 +87,11 @@ func (a *NativeAnalyzer) shortPartitionProfile(ref, query int) (*NativeProfile, 
 	result.Limit = .025
 	result.Status = "validated_relation"
 	return result, nil
+}
+
+func usableShortWindow(w *ShortWindowEvidence, d, rd float64) bool {
+	m := w.Measurement
+	return m.Supported && w.PeakWidth <= .025 && roundFrame(m.Offset*16000) >= 0 && roundFrame((m.Offset+d)*16000) <= roundFrame(rd*16000)
 }
 
 // Search every valid lag at all eight PCM phases. Two-millisecond bins retain their actual strongest

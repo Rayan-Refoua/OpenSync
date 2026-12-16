@@ -80,6 +80,42 @@ func shortTestAnalyzer(t testing.TB, reference, query []int16) *NativeAnalyzer {
 	return a
 }
 
+func TestShortPartitionDeferredAudit(t *testing.T) {
+	ref := fixtureNoise(181, 1789)
+	query := append([]int16(nil), ref[160003:160003+4*16000]...)
+	for _, kind := range []string{"match", "bad audit", "bad fit"} {
+		t.Run(kind, func(t *testing.T) {
+			q := append([]int16(nil), query...)
+			if kind == "bad audit" {
+				copy(q[32000:], fixtureNoise(2, 654))
+			} else if kind == "bad fit" {
+				copy(q, fixtureNoise(2, 987))
+			}
+			a := shortTestAnalyzer(t, ref, q)
+			audio := newDirectAudio()
+			defer audio.Close()
+			a.ctx = context.WithValue(a.ctx, workspaceKey{}, &nativeWorkspace{audio: audio})
+			got, err := a.shortPartitionProfile(0, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.ctx = context.WithValue(a.ctx, analysisSettingsKey{}, AnalysisSettings{DisableSearchShortcuts: true})
+			full, err := a.shortPartitionProfile(0, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 2
+			if kind == "bad fit" {
+				want = 1
+			}
+			if len(got.ShortWindows) != want || len(full.ShortWindows) != 2 || got.Status != full.Status ||
+				(got.Model != nil) != (kind == "match") || got.Prior.Offset != full.Prior.Offset {
+				t.Fatalf("deferred %+v full %+v", got, full)
+			}
+		})
+	}
+}
+
 func TestLateTimingReusesShortPartitionEvidence(t *testing.T) {
 	a := shortTestAnalyzer(t, fixtureNoise(70, 87171), fixtureNoise(4, 332))
 	ctx := context.Background()

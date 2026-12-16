@@ -217,3 +217,40 @@ states. Never silently represent draft timing as final.
 The expensive matching stage may be skipped when a fast
 draft is independently verified, but fine timing refinement
 must not be skipped.
+
+## December 16 acceleration experiment
+
+The distributed mono extractor schedules up to 32 blocks of 128 hops
+per batch. Repeating one input frame preserves the temporal difference
+at each boundary. Output is written in order, even if workers finish
+out of order.
+
+For 2–12 second queries against references of at least 180 seconds,
+the direct path can defer the second global waveform scan until the
+first passes all mandatory checks. Both scans still compete against
+every valid lag before acceptance. A failed fit can now retain only
+one diagnostic window. A successful fit costs an extra reference
+pass, so references exceeding a quarter of the PCM budget use joint
+scans. Persistent evidence, dense timing, forensic recovery and
+--no-search-shortcuts also retain joint scans.
+
+Run from the repository root in separate checkouts at c580b3c and
+the research revision, sequentially with fresh output paths:
+
+    python tools/benchmark_schedule.py BASE MEDIA --concert --profile
+    python tools/benchmark_schedule.py TRIAL MEDIA --concert --profile --compare BASE
+
+LargeSampleDataSet concert subset, 18 recordings, 13,438.65 seconds.
+Single paired observation on the same workstation, instrumented CLI.
+
+| Metric | Baseline | Trial |
+|---|---:|---:|
+| Initial and late timing combined | 28.56 s | 18.88 s |
+| Distributed remainder of multilevel stage | 15.94 s | 9.41 s |
+| Total | 56.48 s | 40.60 s |
+| Peak memory | 6.24 GiB | 4.18 GiB |
+
+Both runs discovered 124 pairs and evaluated 1,153 hypotheses.
+The comparator found no changed project payload fields and identical
+Premiere XML. This measures preservation on the subset, not ground
+truth or performance on projects dominated by successful short fits.
