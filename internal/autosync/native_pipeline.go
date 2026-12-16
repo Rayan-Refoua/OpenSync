@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"time"
@@ -106,6 +107,16 @@ func NativeSyncCommand(ctx context.Context, args []string) error {
 		defer runtime.GOMAXPROCS(previous)
 	}
 	o.Sources = sources
+	// Scope GC pacing to the command. The desktop manages its own limit.
+	// Respect stricter runtime settings and leave room for non-PCM work.
+	budget := max(int64(1<<30), 2*audioWorkingBudget(availableMemory()))
+	if o.ManagedMemoryMiB >= 256 && o.ManagedMemoryMiB <= 131072 {
+		budget = int64(o.ManagedMemoryMiB) << 20
+	}
+	if previous := debug.SetMemoryLimit(-1); previous > budget {
+		debug.SetMemoryLimit(budget)
+		defer debug.SetMemoryLimit(previous)
+	}
 	return NativeSync(ctx, o)
 }
 func NativeSync(ctx context.Context, o NativeSyncOptions) error {

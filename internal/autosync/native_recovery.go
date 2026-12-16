@@ -216,24 +216,22 @@ func envelopeCandidatesScheduled(ctx context.Context, reference, query [3][]floa
 			tile, b := job/3, job%3
 			begin := tile * 32768
 			end := min(positions, begin+32768)
-			r := make([]float64, end-begin+width-1)
-			for i := range r {
-				r[i] = float64(reference[b][begin+i])
-			}
-			dots, err := cache.EnvelopeDots(reference[b][begin:end+width-1], q[b])
+			r := reference[b][begin : end+width-1]
+			dots, err := cache.EnvelopeDots(r, q[b])
 			if err != nil {
 				errors[job] = err
 				return
 			}
 			curves[tile][b] = make([]float64, end-begin)
 			sum, squares := 0., 0.
-			for _, x := range r[:width] {
+			for _, sample := range r[:width] {
+				x := float64(sample)
 				sum += x
 				squares += x * x
 			}
 			for i := range curves[tile][b] {
 				if i > 0 {
-					old, new := r[i-1], r[i+width-1]
+					old, new := float64(r[i-1]), float64(r[i+width-1])
 					sum += new - old
 					squares += new*new - old*old
 				}

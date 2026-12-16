@@ -283,3 +283,65 @@ memory. No persistent media cache is required.
 
 All rows preserved the project comparison and XML hash on this subset.
 These are individual measurements, not estimates of typical speedup.
+
+### Shared spectra, progressive previews and landmark ranking
+
+The recovery queue groups jobs by reference and query length, then
+consumes results in the original order. Immutable reference intervals
+share a transform only for the same source slice, interval length and
+FFT size. The envelope cache is scoped to one recovery pass and limited
+to the smaller of 64 MiB or 1/64 of available memory. Distributed
+searches reuse centered query spectra across compatible reference tiles
+with a 16 MiB retention budget per search. These budgets exclude live
+worker scratch buffers and operating system overhead. No new disk cache.
+
+The GUI receives an acoustic draft after initial verification and a
+recovery draft before timing profiles. Both exclude ambiguous and
+contradicted edges. Runs with correction files or review ledger entries
+skip these early drafts. The standard preliminary and final solutions
+still follow. Drafts are read-only views. The chronological prediction
+and full-range recovery paths continue to operate on their own evidence.
+
+The fingerprint hierarchy uses coarse magnitude bins, then exact
+ranking in the upper bins. It preserves 16 kHz PCM, the 1024-sample
+window, 128-sample hop and all frequency bins. Monotonic compression
+allows skipping the logarithm below the bin containing the lower
+percentile order statistic. Both interpolation endpoints and ties
+remain available. This is a magnitude hierarchy, not sample-rate
+decimation. The experimental --mixed benchmark remains separate.
+
+For a full comparison, use new empty output paths that do not yet exist:
+
+    python tools/benchmark_schedule.py BEFORE MEDIA --baseline e926640 --profile
+    python tools/benchmark_schedule.py AFTER MEDIA --profile --compare BEFORE
+    python tools/check_engine_windows.py --race
+
+The CLI scopes a soft Go runtime memory target to sync. Automatic sizing
+uses twice the PCM budget with a 1 GiB floor. An explicit --memory-mib
+sets the target instead. A stricter runtime limit takes precedence.
+The GUI continues to supply its own runtime limit. Peak process RSS can
+exceed the Go target, especially with concurrent workers and media tools.
+
+Full LargeSampleDataSet, chronological mode, 90 recordings, 39,678.97 s
+of audio, no persistent cache. The prior executable was the profiled
+build from the final PCM overlap experiment. Each row is a single run.
+
+| Metric | e926640 | New scheduling | With memory changes |
+|---|---:|---:|---:|
+| Total seconds | 144.93 | 141.39 | 140.08 |
+| Peak working set GiB | 9.90 | 11.17 | 8.67 |
+| Reading and fingerprints s | 19.67 | 19.77 | 19.82 |
+| Recovery discovery s | 5.98 | 4.39 | 4.22 |
+| Timing profiles combined s | 64.61 | 64.99 | 63.79 |
+| Distributed remainder s | 25.92 | 24.27 | 24.37 |
+
+Sampled CPU seconds for fingerprintVariants fell from 175.89 to 128.20.
+This did not reduce wall time for the combined read and fingerprint
+stage. The overall 3.3% difference needs repeated measurement before
+generalizing. All runs produced the same project payload and identical
+XML, 1,725 discovery pairs, 17,483 hypotheses evaluated and no additional
+window decodes. There were 31 supported main-component recordings, 18
+in disconnected groups and 41 without a supported relation. These are
+engine classifications, not ground truth. CLI measurements exclude GUI
+draft rendering. FFT accounted for 43.1% of final sampled CPU time
+including callees.
