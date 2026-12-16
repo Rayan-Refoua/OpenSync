@@ -1340,3 +1340,19 @@ button.ui-icon::before {
 .track[data-kind="audio"] .name svg { stroke: #b7b1ee; }
 .track-order-controls { position: absolute; display: flex; gap: .25rem; right: 9px; bottom: 8px; }
 #singleSourceNotice { color: #e4bd7b; }
+#mediaSetupDialog {
+  width: min(590px, 90vw);
+  padding: 18px;
+  color: var(--text);
+  background: #1a2028;
+  border: 1px solid #52768a;
+}
+#mediaSetupDialog::backdrop { background: #05090dbb; }
+#mediaSetupDialog h2 { margin: 0 0 8px; }
+#mediaSetupDialog dl { display: grid; grid-template-columns: 13ch minmax(0, 1fr); gap: 5px 8px; }
+#mediaSetupDialog dt { color: var(--muted); }
+#mediaSetupDialog dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono, monospace); }
+#mediaSetupStage { font-family: var(--mono, monospace); font-weight: 600; }
+#mediaTransferProgress { width: 100%; accent-color: #7bc8d8; }
+#mediaSetupError { color: #ffa387; overflow-wrap: anywhere; }
+#openMediaSetup { color: #e4b565; }

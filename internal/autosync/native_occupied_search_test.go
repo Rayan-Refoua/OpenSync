@@ -32,6 +32,25 @@ func TestOccupancyRequiresReviewedStreamAndIndependentTiming(t *testing.T) {
 		t.Fatalf("lower verification threshold still excluded offsets: %v", got)
 	}
 	options.Analysis.Verification = VerificationSettings{}
+	for _, o := range []NativeSyncOptions{
+		{Mode: "clips"},
+		{Mode: "chronological", Analysis: AnalysisSettings{Recovery: "forensic"}},
+		{Mode: "chronological", Analysis: AnalysisSettings{DisableSearchShortcuts: true}},
+		{Mode: "chronological", Corrections: "previous.opensync"},
+	} {
+		if got := buildOccupiedSearch(records, layout, edges, nil, o).excluded(records, 1, 4); len(got) != 0 {
+			t.Fatalf("unexpected exclusions %v with %+v", got, o)
+		}
+	}
+	decisions := []map[string]any{{"status": "unresolved_competing_events", "recording": 2}}
+	if got := buildOccupiedSearch(records, layout, edges, decisions, options).excluded(records, 1, 4); len(got) != 0 {
+		t.Fatal("ambiguous witness excluded a region")
+	}
+	records[2].CacheSHA, records[3].CacheSHA = "same", "same"
+	if got := buildOccupiedSearch(records, layout, edges, nil, options).excluded(records, 1, 4); len(got) != 0 {
+		t.Fatal("duplicate PCM provided two witnesses")
+	}
+	records[2].CacheSHA, records[3].CacheSHA = "", ""
 	records[4].SourceAssignment = nil
 	if got := buildOccupiedSearch(records, layout, edges, nil, options).excluded(records, 1, 4); len(got) != 0 {
 		t.Fatalf("unreviewed clip excluded offsets: %v", got)

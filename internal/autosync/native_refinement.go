@@ -189,30 +189,19 @@ func (a *NativeAnalyzer) measure(ref, query int, center, length float64, prior N
 				count += n
 			}
 		}
-		m.Flux, err = a.fluxPrepared(ref, prepared, m.Offset)
-		if err != nil {
-			return nil, err
-		}
-		central, err := a.waveform(ref, query, center-length/4, m.Offset, length/2, .08)
-		if err != nil {
-			return nil, err
-		}
-		m.Phase, err = a.phasePrepared(ref, prepared, offset, radius)
-		if err != nil {
-			return nil, err
-		}
-		m.PhaseAgrees = m.Phase != nil && m.Phase.Distinct && math.Abs(m.Phase.Offset-m.Offset) <= .008
-		m.Stable = central != nil && math.Abs(central.Offset-m.Offset) <= .008
-		if central != nil {
-			v := central.Offset
-			m.Central = &v
+		if best != nil && best.Offset == m.Offset {
+			m.Flux = best.Flux
+		} else {
+			m.Flux, err = a.fluxPrepared(ref, prepared, m.Offset)
+			if err != nil {
+				return nil, err
+			}
 		}
 		m.Boundary = math.Abs(m.Offset-offset) >= radius-.002 && start+offset-radius > 0 && start+offset+length+radius < a.records[ref].Duration
 		m.Controls = count
 		m.Control = strongest
 		m.Radius = radius
 		m.Supported = !m.Boundary && a.signalSupported(m, count, strongest, m.Flux)
-		m.Precise = m.Supported && (m.Distinct || m.PhaseAgrees) && (m.Stable || m.PhaseAgrees)
 		if best == nil || (m.Supported && !best.Supported) || (m.Supported == best.Supported && m.Wave-m.Control > best.Wave-best.Control) {
 			best = m
 		}
@@ -220,7 +209,27 @@ func (a *NativeAnalyzer) measure(ref, query int, center, length float64, prior N
 			break
 		}
 	}
-	if best != nil && !best.Supported && length > 1 && best.PhaseAgrees && best.Flux > .5 {
+	if best == nil {
+		return nil, nil
+	}
+	// The radius contest uses support and the lead over controls only.
+	// Measure precision once, at the winning radius, before any shorter retry.
+	central, err := a.waveform(ref, query, center-length/4, best.Offset, length/2, .08)
+	if err != nil {
+		return nil, err
+	}
+	best.Phase, err = a.phasePrepared(ref, prepared, offset, best.Radius)
+	if err != nil {
+		return nil, err
+	}
+	best.PhaseAgrees = best.Phase != nil && best.Phase.Distinct && math.Abs(best.Phase.Offset-best.Offset) <= .008
+	best.Stable = central != nil && math.Abs(central.Offset-best.Offset) <= .008
+	if central != nil {
+		v := central.Offset
+		best.Central = &v
+	}
+	best.Precise = best.Supported && (best.Distinct || best.PhaseAgrees) && (best.Stable || best.PhaseAgrees)
+	if !best.Supported && length > 1 && best.PhaseAgrees && best.Flux > .5 {
 		shorter, err := a.measure(ref, query, center, length/2, prior)
 		if err != nil {
 			return nil, err

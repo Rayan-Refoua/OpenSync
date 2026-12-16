@@ -70,7 +70,7 @@ func NativeSyncCommand(ctx context.Context, args []string) error {
 	f.Float64Var(&o.AudioEarlyMS, "audio-early-ms", 50, "allowed audio lead in milliseconds")
 	f.Float64Var(&o.AudioLateMS, "audio-late-ms", 70, "allowed audio lag in milliseconds")
 	f.Float64Var(&o.MaxResidualMS, "max-residual-ms", 150, "maximum export presentation residual")
-	f.BoolVar(&o.Analysis.DisableSearchShortcuts, "no-search-shortcuts", false, "Disable chronology-first recovery skips and occupied-range exclusions")
+	f.BoolVar(&o.Analysis.DisableSearchShortcuts, "no-search-shortcuts", false, "Disable early chronological recovery, occupied-range exclusions and waveform screening")
 	f.BoolVar(&o.Analysis.GuideRecorderOrder, "guide-recorder-order", false, "use tightly bracketed recording order as an acoustic search hint in chronological mode")
 	f.StringVar(&o.Analysis.Recovery, "recovery", "balanced", "distributed recovery: off, quick, balanced, deep, or forensic; verification rules stay the same")
 	f.StringVar(&o.Analysis.Discovery, "discovery", "", "deprecated compatibility option; the engine always searches full-resolution landmarks")
@@ -395,6 +395,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 		if analyzer != nil {
 			report["verification_work"] = map[string]any{
 				"evaluated_hypotheses": analyzer.verificationCandidates.Load(), "reused_hypotheses": analyzer.reusedVerificationCandidates.Load(),
+				"waveform_screened_windows":     analyzer.screenedWindows.Load(),
 				"prepared_waveform_comparisons": analyzer.preparedWaveformCorrelations.Load(), "prepared_negative_control_comparisons": analyzer.negativeControlCorrelations.Load(),
 				"timing_training_windows": analyzer.profileWindows[0].Load(), "timing_selection_windows": analyzer.profileWindows[1].Load(), "timing_audit_windows": analyzer.profileWindows[2].Load(),
 				"reused_timing_candidates": analyzer.reusedTimingCandidates.Load(),
@@ -441,10 +442,10 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	stages["initial_verification_seconds"] = time.Since(stage).Seconds()
 	observe(ctx, ProgressEvent{Kind: "evidence", Stage: "Initial acoustic support", Completed: len(edges), Total: len(pairs)})
 	if o.Mode == "chronological" && (o.FileTimePlacement == nil || *o.FileTimePlacement || o.Analysis.GuideRecorderOrder) &&
-		o.Analysis.Recovery != "off" && !o.Analysis.DisableSearchShortcuts && !o.Analysis.Verification.custom() &&
+		o.Analysis.Recovery != "off" && o.Analysis.Recovery != "forensic" && !o.Analysis.DisableSearchShortcuts && !o.Analysis.Verification.custom() &&
 		len(ledger.Pairs)+len(ledger.Recordings) == 0 {
 		shortcutStarted := time.Now()
-		early, err := analyzer.chronologyFirst(ctx, edges, pairs, out, progress)
+		early, err := analyzer.chronologyFirst(ctx, edges, pairs, out, progress, o.FileTimePlacement == nil || *o.FileTimePlacement)
 		if err != nil {
 			return err
 		}
@@ -543,7 +544,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	graphStarted := time.Now()
 	progress.set("Solving independent timing anchors")
 	preliminary, decisions := selectNativeEdges(records, edges, profiles, o.Analysis.Verification)
-	layout, _, err := nativeSolve(records, preliminary, preferredReference(records, o.ReferenceSource)...)
+	layout, preliminaryGraph, err := nativeSolve(records, preliminary, preferredReference(records, o.ReferenceSource)...)
 	if err != nil {
 		return err
 	}
@@ -574,7 +575,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 			if len(checked) > 0 {
 				edges = append(edges, checked...)
 				preliminary, decisions = selectNativeEdges(records, edges, profiles, o.Analysis.Verification)
-				layout, _, err = nativeSolve(records, preliminary, preferredReference(records, o.ReferenceSource)...)
+				layout, preliminaryGraph, err = nativeSolve(records, preliminary, preferredReference(records, o.ReferenceSource)...)
 				if err != nil {
 					return err
 				}
@@ -584,7 +585,13 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	stages["preliminary_anchor_graph_seconds"] = time.Since(graphStarted).Seconds()
 	progress.set("Distributed acoustic search")
 	observe(ctx, ProgressEvent{Kind: "layout", Records: records, Layout: layout, Detail: "Preliminary timing; final graph validation pending"})
-	distributed, err := runNativeDistributed(ctx, records, layout, recovery, out, analyzer.computeTasks, profiles, buildOccupiedSearch(records, layout, preliminary, decisions, o))
+	active, _ := preliminaryGraph["active_edges"].([]int)
+	witnesses := make([]*PairEvidence, 0, len(active))
+	for _, k := range active {
+		witnesses = append(witnesses, preliminary[k])
+	}
+	occupancy := buildOccupiedSearch(records, layout, witnesses, decisions, o)
+	distributed, err := runNativeDistributed(ctx, records, layout, recovery, out, analyzer.computeTasks, profiles, occupancy)
 	if err != nil {
 		return err
 	}

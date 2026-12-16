@@ -36,7 +36,7 @@ func TestChronologyFirstChecksAudioBeforeSkippingRecovery(t *testing.T) {
 	progress := startNativeProgress(ctx)
 	defer progress.close()
 	edges := []*PairEvidence{testRelation(0, 1, 0, .9), testRelation(0, 3, 48, .9)}
-	early, err := analyzer.chronologyFirst(ctx, edges, nil, root, progress)
+	early, err := analyzer.chronologyFirst(ctx, edges, nil, root, progress, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestChronologyFirstChecksAudioBeforeSkippingRecovery(t *testing.T) {
 	}
 
 	records[2].SourceMtime += int64(time.Hour)
-	early, err = analyzer.chronologyFirst(ctx, edges, nil, root, progress)
+	early, err = analyzer.chronologyFirst(ctx, edges, nil, root, progress, true)
 	if err != nil || len(early) != 0 {
 		t.Fatalf("incorrect modification time allowed early exit: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestChronologyFirstChecksAudioBeforeSkippingRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	estimates := earlyChronologyEstimates(records, guidedLayout, true)
+	estimates := earlyChronologyEstimates(records, guidedLayout, true, true)
 	if len(estimates) != 1 || estimates[0].Basis != "tight_recorder_order_acoustic_search_only" || math.Abs(estimates[0].Start-20.125) > 1e-6 {
 		t.Fatalf("tight recorder bracket did not seed the acoustic search: %+v", estimates)
 	}

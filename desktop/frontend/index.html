@@ -70,6 +70,7 @@
           </div>
         </section>
       </nav>
+      <button id="openMediaSetup" title="Check or install FFmpeg and FFprobe" hidden>Media setup</button>
       <button
         id="settingsButton" class="ui-icon"
         title="Resource limits and keyboard shortcuts · Ctrl+Alt+K"
@@ -703,6 +704,30 @@
       <h2 id="matchActionHelpTitle"></h2>
       <p id="matchActionHelpDescription"></p>
       <form method="dialog" class="dialogActions"><button autofocus>Close</button></form>
+    </dialog>
+    <dialog id="mediaSetupDialog" aria-labelledby="mediaSetupTitle">
+      <h2 id="mediaSetupTitle">Media tools setup</h2>
+      <p id="mediaSetupDescription"></p>
+      <dl class="mediaSetupPaths">
+        <dt>FFmpeg</dt><dd id="mediaFFmpegPath"></dd>
+        <dt>FFprobe</dt><dd id="mediaFFprobePath"></dd>
+      </dl>
+      <p id="mediaSetupStage" role="status"></p>
+      <progress id="mediaTransferProgress" aria-label="Current media tool download progress"></progress>
+      <dl class="mediaTransfer">
+        <dt>File</dt><dd id="mediaTransferFile"></dd>
+        <dt>Transferred</dt><dd id="mediaTransferBytes"></dd>
+        <dt>Speed</dt><dd id="mediaTransferRate"></dd>
+        <dt>ETA</dt><dd id="mediaTransferETA"></dd>
+        <dt>Connections</dt><dd id="mediaTransferConnections"></dd>
+      </dl>
+      <p id="mediaSetupError" role="alert"></p>
+      <div class="dialogActions">
+        <button id="refreshMediaTools">Check again</button>
+        <button id="closeMediaSetup">Continue without media tools</button>
+        <button id="cancelMediaTools" hidden>Cancel download</button>
+        <button id="installMediaTools" class="primary" hidden>Download and install</button>
+      </div>
     </dialog>
     <script type="module" src="app.js"></script>
   </body>

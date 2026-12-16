@@ -71,6 +71,10 @@ func (a *NativeAnalyzer) controls(ref, query int, start, offset, length, radius 
 	return count, strongest, nil
 }
 func (a *NativeAnalyzer) assessCandidate(ref, query int, c NativeCandidate) (*CandidateEvidence, error) {
+	return a.assessWithScreen(ref, query, c, 0)
+}
+
+func (a *NativeAnalyzer) assessWithScreen(ref, query int, c NativeCandidate, screen float64) (*CandidateEvidence, error) {
 	result := &CandidateEvidence{NativeCandidate: c, Status: "weak_or_inconsistent", Observations: []*Measurement{}}
 	begin := math.Max(0, -c.Offset) + .6
 	end := math.Min(a.records[query].Duration, a.records[ref].Duration-c.Offset) - .6
@@ -120,6 +124,14 @@ func (a *NativeAnalyzer) assessCandidate(ref, query int, c NativeCandidate) (*Ca
 			return
 		}
 		if m == nil {
+			return
+		}
+		// The waveform maximum is already exact. Neither flux nor controls
+		// can rescue this observation under either evidence admission rule.
+		if m.Wave < screen {
+			m.WaveOnly = true
+			observations[i] = m
+			a.screenedWindows.Add(1)
 			return
 		}
 		m.Flux, err = a.fluxPrepared(ref, prepared, m.Offset)
@@ -215,7 +227,12 @@ func verificationDigest(pair NativePair, refSHA, querySHA string, settings Verif
 }
 
 func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, namespace string, initial ...map[[2]int]NativePair) ([]*PairEvidence, error) {
-	settings := analysisSettings(a.ctx).Verification
+	policy := analysisSettings(a.ctx)
+	settings := policy.Verification
+	screen := 0.
+	if memoryWorkspace(a.ctx) != nil && !policy.DisableSearchShortcuts && policy.Recovery != "forensic" && (namespace == "evidence-v2" || namespace == "evidence-recovery-v2") {
+		screen = min(rawPriorWave, settings.MinWave)
+	}
 	folder := filepath.Join(out, namespace)
 	if err := workspaceMkdir(a.ctx, folder, 0755); err != nil {
 		return nil, err
@@ -283,7 +300,7 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 						continue
 					}
 					a.verificationCandidates.Add(1)
-					e, err := a.assessCandidate(pair.Reference, pair.Query, c)
+					e, err := a.assessWithScreen(pair.Reference, pair.Query, c, screen)
 					if err != nil {
 						errs[i] = err
 						break
@@ -294,6 +311,25 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 					continue
 				}
 				var supported []*CandidateEvidence
+				// Keep all diagnostic measurements, including rejected rivals,
+				// for any pair that can reach the project or ambiguity review.
+				if screen > 0 && hasSupportedCandidate(result.Candidates) {
+					for j, c := range result.Candidates {
+						for _, m := range c.Observations {
+							if !m.WaveOnly {
+								continue
+							}
+							result.Candidates[j], errs[i] = a.assessCandidate(pair.Reference, pair.Query, pair.Candidates[j])
+							break
+						}
+						if errs[i] != nil {
+							break
+						}
+					}
+					if errs[i] != nil {
+						continue
+					}
+				}
 				for _, c := range result.Candidates {
 					if c.Status == "acoustically_supported_not_certified" {
 						supported = append(supported, c)
@@ -312,7 +348,7 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 			}
 		}()
 	}
-	for i := range pairs {
+	for _, i := range verificationOrder(a.records, pairs) {
 		jobs <- i
 	}
 	close(jobs)
@@ -324,6 +360,12 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 	for i, r := range results {
 		if errs[i] != nil {
 			return nil, errs[i]
+		}
+		if namespace == "evidence-v2" && r.Ambiguous {
+			if a.competingRecordings == nil {
+				a.competingRecordings = map[int]bool{}
+			}
+			a.competingRecordings[r.Query], a.competingRecordings[r.Reference] = true, true
 		}
 		if r.Selected != nil {
 			edges = append(edges, r)
@@ -338,6 +380,32 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 	}
 	return edges, nil
 }
+
+// Prioritize long overlaps with strong landmark votes. Only dispatch order
+// changes. Competing offsets, result indices and graph order stay intact.
+func verificationOrder(records []MediaRecord, pairs []NativePair) []int {
+	order := make([]int, len(pairs))
+	priority := make([]float64, len(pairs))
+	for i, p := range pairs {
+		order[i] = i
+		for _, c := range p.Candidates {
+			span := min(records[p.Query].Duration, records[p.Reference].Duration-c.Offset) - max(0., -c.Offset)
+			priority[i] = max(priority[i], span*float64(max(1, c.Votes)))
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool { return priority[order[i]] > priority[order[j]] })
+	return order
+}
+
+func hasSupportedCandidate(candidates []*CandidateEvidence) bool {
+	for _, c := range candidates {
+		if c.Status == "acoustically_supported_not_certified" {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *NativeAnalyzer) validateEdges(edges []*PairEvidence, out, namespace string) ([]*PairEvidence, error) {
 	var accepted []*PairEvidence
 	reports := make([]*HoldoutReport, len(edges))

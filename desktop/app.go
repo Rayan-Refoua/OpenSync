@@ -8,6 +8,7 @@ import (
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 	"opensync/internal/autosync"
 	"opensync/internal/desktop"
+	"opensync/internal/mediatools"
 	"opensync/internal/storageio"
 	"os"
 	"path/filepath"
@@ -25,6 +26,7 @@ type Event struct {
 	Recording *int   `json:"recording,omitempty"`
 }
 type App struct {
+	mediaSetup                  mediaSetupState
 	matchReviewMu               sync.Mutex
 	matchDraft                  *autosync.ManualReviewDraft
 	matchDraftProject           *desktop.Project
@@ -339,6 +341,9 @@ func (a *App) startSync(override []string, corrections string) error {
 	}
 	if len(paths) == 0 {
 		return fmt.Errorf("add recordings or folders first")
+	}
+	if !mediatools.Check().Ready {
+		return fmt.Errorf("FFmpeg and FFprobe are required for synchronization. Open Media setup to install them")
 	}
 	root, e := wr.OpenDirectoryDialog(a.ctx, wr.OpenDialogOptions{Title: "Choose parent folder for a new OpenSync project"})
 	if e != nil || root == "" {

@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"io"
 	"opensync/internal/audio"
+	"opensync/internal/mediatools"
 	"opensync/internal/storageio"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -54,19 +54,11 @@ func mediaPathLess(a, b string) bool {
 	return len(left) < len(right)
 }
 
-// FFmpegPath resolves the bundled FFmpeg or the configured system executable.
+// FFmpegPath resolves the executable used by synchronization and export.
 func FFmpegPath() (string, error) { return mediaTool("ffmpeg") }
 
 func mediaTool(name string) (string, error) {
-	if exe, err := os.Executable(); err == nil {
-		for _, suffix := range []string{".exe", ""} {
-			path := filepath.Join(filepath.Dir(exe), "runtime", "bin", name+suffix)
-			if st, err := os.Stat(path); err == nil && !st.IsDir() {
-				return path, nil
-			}
-		}
-	}
-	return exec.LookPath(name)
+	return mediatools.Find(name)
 }
 func runMediaTool(ctx context.Context, name string, args ...string) error {
 	ctx, cancel := context.WithCancel(ctx)

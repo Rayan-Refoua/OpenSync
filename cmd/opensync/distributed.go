@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"opensync/internal/mediatools"
 	"opensync/internal/researchmatch"
 )
 
@@ -60,12 +61,9 @@ func distributedCommand(args []string) error {
 		if *input == "" || *channels < 1 || *channels > 8 {
 			return fmt.Errorf("source and 1..8 preserved channels are required")
 		}
-		ffmpeg := "ffmpeg"
-		if executable, e := os.Executable(); e == nil {
-			p := filepath.Join(filepath.Dir(executable), "runtime", "bin", "ffmpeg.exe")
-			if _, e = os.Stat(p); e == nil {
-				ffmpeg = p
-			}
+		ffmpeg, err := mediatools.Find("ffmpeg")
+		if err != nil {
+			return err
 		}
 		command := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-i", *input, "-map", "0:a:0", "-vn", "-ar", "8000", "-ac", fmt.Sprint(*channels), "-f", "f32le", "-")
 		command.Stderr = os.Stderr

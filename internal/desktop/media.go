@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"opensync/internal/autosync"
+	"opensync/internal/mediatools"
 	"opensync/internal/storageio"
 	"os"
 	"os/exec"
@@ -169,15 +170,7 @@ func (s *Service) Relink(root string) (*Project, error) {
 	}
 	return s.SetProject(&n), nil
 }
-func tool(name string) (string, error) {
-	if exe, e := os.Executable(); e == nil {
-		p := filepath.Join(filepath.Dir(exe), "runtime", "bin", name+".exe")
-		if exists(p) {
-			return p, nil
-		}
-	}
-	return exec.LookPath(name)
-}
+func tool(name string) (string, error) { return mediatools.Find(name) }
 func command(ctx context.Context, args ...string) (*exec.Cmd, error) {
 	path, e := tool("ffmpeg")
 	if e != nil {

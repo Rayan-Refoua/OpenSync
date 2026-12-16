@@ -26,7 +26,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: files, Handler: a.media.Handler()},
 		OnStartup:        a.startup,
 		OnBeforeClose:    a.beforeClose,
-		OnShutdown:       func(context.Context) { a.CancelSync(); a.media.Close() },
+		OnShutdown:       func(context.Context) { a.CancelMediaToolsSetup(); a.CancelSync(); a.media.Close() },
 		Bind:             []interface{}{a},
 		Debug:            options.Debug{OpenInspectorOnStartup: slices.Contains(os.Args[1:], "--debug-ui") && os.Getenv("OPENSYNC_DESKTOP_SMOKE") == ""},
 		Windows:          &windows.Options{Theme: windows.Dark},

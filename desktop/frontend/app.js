@@ -2,6 +2,7 @@ import { setupAttention } from "./attention.js";
 import { setupWorkstation } from "./workstation.js";
 import { setupSourceReview } from "./source-review.js";
 import { setupMatchReview } from "./match-review.js";
+import { setupMediaTools } from "./media-setup.js";
 import { placementLabel } from "./status.js";
 import { BUFFER_FLOOR, BUFFER_TARGET } from "./playback-buffer.js";
 import {
@@ -1192,6 +1193,7 @@ const updateSourceReview = setupSourceReview(api);
 let polling = false;
 async function poll() {
   if (polling || !api()) return;
+  void mediaSetup.startup();
   polling = true;
   const epoch = resetEpoch;
   try {
@@ -1280,6 +1282,7 @@ const workstation = setupWorkstation({
   }),
 });
 const matchReview = setupMatchReview({state, api, stop: stopPlayback, setProject, inspect, pan, message});
+const mediaSetup = setupMediaTools({api, onInstalled: () => { waves.clear(); thumbs.clear(); requestDraw(); }});
 setupAttention({state, api, action, setProject, inspect, pan, seek, message, stop: stopPlayback, matchReview, scrollToTrack: (track) => { $("scroller").scrollTop = trackRow(track) * ROW; }});
 window.runtime?.OnFileDrop?.((_x, _y, paths) => {
   if (matchReview.isOpen()) return;

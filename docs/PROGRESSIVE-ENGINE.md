@@ -1,6 +1,39 @@
 # Progressive Synchronization Engine
 
-Status updated 2026-11-27. Discovery ranking, verification optimizations, adaptive timing, and graph-aware holdout scheduling are implemented.
+## December 16, 2026. Timing and recovery experiments
+
+The Windows comparison used the engine at `7411fed` with the same local media-tool resolver for both builds. Runs used chronological mode, original audio export, no project cache, automatic workers and CPU profiling. The concert subset contains 13,438.65 seconds across 18 files, Araghi 2143–2147, C0556–C0567 and Hyperdeck 0002. These are regression comparisons against previous results. Real media lacks independent timing labels for most relationships.
+
+| Test | Baseline | Updated | Result |
+|---|---:|---:|---|
+| Concert subset, warm run | 67.63 s | 52.45 s | Same project payload and byte-identical XML, 8 unresolved |
+| Short recording project, 16 files | 9.78 s | 7.99 s | Same payload and XML, 0 unresolved |
+| Easy project, 5 files | 1.36 s | 1.29 s | Same payload and XML, 0 unresolved |
+| Synthetic 125 s reference and 5 s query, four workers | 159.35 ms | 71.86 ms | Identical timing profile digest, 502.5 MB vs 146.7 MB allocated per operation |
+
+The first concert baseline took 81.19 s including 19.20 s for reading and fingerprinting. The warmed baseline and final comparison both took about 7 s for that step. Two other optimized trials took 54.41 s and 55.35 s. Peak Go process working set varied from 4.9 to 6.9 GB across full-rate runs. This excludes FFmpeg and does not establish a general peak-memory reduction. The last active-edge and duplicate-witness safeguards were covered by tests. None of the concert files were declared exclusive.
+
+### Effects in order of expected benefit
+
+1. **Short queries against long references.** Profiling attributed 32% of baseline sampled time to the short-window worker. Read each tile once for eight phases and reuse its transform across both guarded halves. Keep the best 128 bins in score and time order without sorting all bins. Compare narrow and wide searches before doing phase and stability checks for the winning radius. Initial and late timing combined fell from 38.42 s to 26.54 s. All 7,193 timing windows remained.
+2. **Weak hypotheses.** The in-memory verifier skips controls and spectral work only below both the user's waveform gate and the raw timing-prior gate. It fills in any omitted measurements when a pair has support. Initial verification fell from 4.08 s to 1.64 s. The concert run screened 4,358 observations, performed 13,053 fewer negative controls and preserved 1,153 candidate evaluations. The timing-only variant before screening and scheduling ran in 55.46 s.
+3. **Continuous recordings.** Three solved neighbors can guide a one-counter extension at either end. Clock agreement, audio holdouts and a free position are required. The synthetic four-camera-file fixture with one master recovered either endpoint within 1 ms when its initial edge was withheld. Conflicting evidence, rewritten dates, transcodes, unrelated audio and large gaps prevent early acceptance. Distributed search now follows separate corroborated intervals through recorder handoffs. The tests cover the free gap between disjoint intervals and overlapping evidence from one recorder. No speedup for these shortcuts is attributed to the transcoded concert set.
+4. **Task order.** Queue long overlaps with strong landmark votes and long distributed conversions first. This changes dispatch order only. There is no separate wall-time claim for ordering.
+5. **Mixed-rate discovery, rejected.** Using 8 kHz fingerprints above 60 s and 16 kHz below that limit reduced initial pair count from 124 to 122 and hypotheses from 847 to 836. Graph and validated relation data changed despite identical XML. Fingerprinting took 6.84 s and total runtime was 72.44 s in one trial. This experiment used a common hop and bin spacing and no fallback. It does not establish results for a second full-rate pass. Production keeps full-rate landmarks.
+
+### Reproduce
+
+Use fresh output directories. The scripts keep media read-only and use temporary Go overlays for the baseline and mixed-rate trials.
+
+```powershell
+python tools/benchmark_schedule.py before LargeSampleDataSet --concert --profile --baseline 7411fed --repeat 2
+python tools/benchmark_schedule.py after LargeSampleDataSet --concert --profile --compare before --repeat 2
+python tools/benchmark_schedule.py mixed LargeSampleDataSet --concert --profile --compare before --mixed
+python tools/benchmark_short_timing.py 7411fed short-results
+python tools/check_engine_windows.py --race
+```
+
+See [Timing and chronology](guide/timing.md) for user controls and safeguards.
 
 ## November 27 performance baseline
 

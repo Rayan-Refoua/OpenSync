@@ -1,6 +1,7 @@
 package researchmatch
 
 import (
+	"errors"
 	"math/cmplx"
 	"sync"
 
@@ -21,29 +22,78 @@ func PrepareCorrelationQuery(query []float64) *CorrelationQuery {
 	return &CorrelationQuery{query: query}
 }
 
-// ParallelDots shares immutable query transforms across workers. Each call
-// owns its reference FFT buffer, so different reference tiles can run concurrently.
+// ParallelDots shares immutable query transforms across workers.
 func (q *CorrelationQuery) ParallelDots() func([]float64) ([]float64, error) {
-	var lock sync.Mutex
-	spectra := make(map[int][]complex128)
+	run := ParallelCorrelations(q)
 	return func(reference []float64) ([]float64, error) {
-		size, err := nextPow2(len(reference) + len(q.query) - 1)
+		rows, err := run(reference)
 		if err != nil {
 			return nil, err
 		}
+		return rows[0], nil
+	}
+}
+
+// ParallelCorrelations uses the same reference transform for equal-length
+// query windows. Each retains its own spectrum, inverse and scores.
+func ParallelCorrelations(queries ...*CorrelationQuery) func([]float64) ([][]float64, error) {
+	var lock sync.Mutex
+	spectra := make(map[int][][]complex128)
+	prepare := func(size int) ([][]complex128, error) {
 		lock.Lock()
-		spectrum := spectra[size]
-		if spectrum == nil {
-			spectrum, err = querySpectrum(q.query, size)
-			if err == nil {
-				spectra[size] = spectrum
+		defer lock.Unlock()
+		if existing := spectra[size]; existing != nil {
+			return existing, nil
+		}
+		rows := make([][]complex128, len(queries))
+		for j, q := range queries {
+			if len(q.query) != len(queries[0].query) {
+				return nil, errors.New("correlation windows must have equal lengths")
+			}
+			row, err := querySpectrum(q.query, size)
+			if err != nil {
+				return nil, err
+			}
+			rows[j] = row
+		}
+		spectra[size] = rows
+		return rows, nil
+	}
+	return func(reference []float64) ([][]float64, error) {
+		if len(queries) == 0 {
+			return nil, nil
+		}
+		length := len(reference) + len(queries[0].query) - 1
+		size, err := nextPow2(length)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := prepare(size)
+		if err != nil {
+			return nil, err
+		}
+		ref := make([]complex128, size)
+		for i, v := range reference {
+			ref[i] = complex(v, 0)
+		}
+		if err := dsp.FFT(ref); err != nil {
+			return nil, err
+		}
+		result := make([][]float64, len(rows))
+		work := ref
+		if len(rows) > 1 {
+			work = make([]complex128, size)
+		}
+		for j, row := range rows {
+			if j == len(rows)-1 {
+				work = ref
+			}
+			result[j], err = inverseProduct(ref, row, work, length)
+			if err != nil {
+				return nil, err
 			}
 		}
-		lock.Unlock()
-		if err != nil {
-			return nil, err
-		}
-		return correlationDots(reference, spectrum, make([]complex128, size), len(q.query))
+		return result, nil
 	}
 }
 
@@ -83,14 +133,17 @@ func correlationDots(reference []float64, spectrum, a []complex128, queryLength 
 	if err := dsp.FFT(a); err != nil {
 		return nil, err
 	}
+	return inverseProduct(a, spectrum, a, len(reference)+queryLength-1)
+}
+
+func inverseProduct(ref, spectrum, a []complex128, length int) ([]float64, error) {
 	for i := range a {
-		a[i] *= spectrum[i]
-		a[i] = cmplx.Conj(a[i])
+		a[i] = cmplx.Conj(ref[i] * spectrum[i])
 	}
 	if err := dsp.FFT(a); err != nil {
 		return nil, err
 	}
-	out := make([]float64, len(reference)+queryLength-1)
+	out := make([]float64, length)
 	for i := range out {
 		out[i] = real(cmplx.Conj(a[i])) / float64(len(a))
 	}

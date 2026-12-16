@@ -9,7 +9,7 @@ import (
 )
 
 // SourceAssignment is a saved layout decision. Exclusive expresses a user's
-// assertion about a recording stream and is used only for the advisory audit.
+// assertion about a single stream. Only verified spans can exclude offsets.
 type SourceAssignment struct {
 	Group     string `json:"group"`
 	Label     string `json:"label"`

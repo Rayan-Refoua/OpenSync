@@ -13,6 +13,7 @@ import (
 )
 
 type Measurement struct {
+	WaveOnly              bool           `json:"waveform_only,omitempty"`
 	QueryTime             float64        `json:"query_time"`
 	Offset                float64        `json:"offset"`
 	Wave                  float64        `json:"wave_correlation"`
@@ -59,6 +60,8 @@ type NativeAnalyzer struct {
 	reusedShortProfiles          atomic.Int64
 	sparseProfilesCompleted      atomic.Int64
 	sparseProfilesEscalated      atomic.Int64
+	competingRecordings          map[int]bool
+	screenedWindows              atomic.Int64
 }
 
 func NewNativeAnalyzer(records []MediaRecord) *NativeAnalyzer {

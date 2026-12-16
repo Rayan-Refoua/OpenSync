@@ -261,6 +261,9 @@ func runNativeDistributed(ctx context.Context, records []MediaRecord, layout []N
 		}
 	}
 	ids = uniqueIDs
+	// Choose the same deduplicated IDs and search budget, then start costly
+	// conversions first so a long recorder is less likely to stall the tail.
+	sort.SliceStable(ids, func(i, j int) bool { return records[ids[i]].Duration > records[ids[j]].Duration })
 	errs := make([]error, len(ids))
 	jobs := make(chan int)
 	var wg sync.WaitGroup

@@ -223,6 +223,8 @@ The current build is [v0.2.0](https://github.com/Rayan-Refoua/OpenSync/releases/
 
 Install FFmpeg and FFprobe separately. Put both executables in `runtime/bin` beside the application or make them available through Windows PATH.
 
+Desktop builds with **Media tools setup** can install the required tools during first launch when they are missing. See the [desktop setup guide](docs/guide/desktop.md) for the download and manual setup options.
+
 Microsoft Edge WebView2 Runtime is required for the desktop application. Windows may show a SmartScreen warning for unsigned or newly distributed binaries.
 
 Do not move the executables out of their package directory unless the required media tools remain accessible.

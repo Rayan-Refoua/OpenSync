@@ -20,6 +20,10 @@ type NativePriorPair struct {
 	Candidates []NativePrior `json:"candidates"`
 }
 
+// Even without a supported fit, a sufficiently strong raw observation can
+// supply a timing prior. The progressive verifier must preserve this route.
+const rawPriorWave = .3
+
 func nativeReservoir(ctx context.Context, records []MediaRecord, out string) ([]NativePriorPair, error) {
 	pairs := map[[2]int][]NativePrior{}
 	for _, namespace := range []string{"evidence-v2", "evidence-recovery-v2", "evidence-refined-v1"} {
@@ -48,7 +52,7 @@ func nativeReservoir(ctx context.Context, records []MediaRecord, out string) ([]
 					if o.Supported {
 						strengths = append(strengths, o.Wave-o.Control)
 					}
-					if o.Wave >= .3 && o.Flux >= .5 {
+					if o.Wave >= rawPriorWave && o.Flux >= .5 {
 						rawCount++
 						rawLo = math.Min(rawLo, o.Offset)
 						rawHi = math.Max(rawHi, o.Offset)
