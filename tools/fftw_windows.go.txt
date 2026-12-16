@@ -1,0 +1,44 @@
+package dsp
+
+import (
+    "os"
+    "path/filepath"
+    "runtime"
+    "sync"
+    "syscall"
+    "unsafe"
+)
+
+// Research only. The CLI lifetime bounds the set of plans. The FFTW
+// planner must be serialized. Execution uses new arrays of equal alignment.
+var fftwDLL = func()*syscall.LazyDLL{
+    exe,err:=os.Executable()
+    if err!=nil {panic(err)}
+    return syscall.NewLazyDLL(filepath.Join(filepath.Dir(exe),"libfftw3-3.dll"))
+}()
+var planDFT=fftwDLL.NewProc("fftw_plan_dft_1d")
+var execDFT=fftwDLL.NewProc("fftw_execute_dft")
+var planLock sync.Mutex
+var plans sync.Map
+
+func FFT(data []complex128) error {
+    n:=len(data)
+    if n<MIN_FFT || n&(n-1)!=0 {return portableFFT(data)}
+    ptr:=unsafe.Pointer(&data[0])
+    key:=[2]int{n,int(uintptr(ptr)&63)}
+    v,ok:=plans.Load(key)
+    if !ok {
+        planLock.Lock()
+        v,ok=plans.Load(key)
+        if !ok {
+            plan,_,_:=planDFT.Call(uintptr(n),uintptr(ptr),uintptr(ptr),^uintptr(0),64)
+            if plan==0 {panic("FFTW plan failed")}
+            plans.Store(key,plan)
+            v=plan
+        }
+        planLock.Unlock()
+    }
+    execDFT.Call(v.(uintptr),uintptr(ptr),uintptr(ptr))
+    runtime.KeepAlive(data)
+    return nil
+}

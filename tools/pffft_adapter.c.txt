@@ -1,0 +1,20 @@
+#include "pffft_double.h"
+#include <stdlib.h>
+#include <string.h>
+typedef struct { PFFFTD_Setup* setup; size_t bytes; } bench_plan;
+__declspec(dllexport) bench_plan *bench_plan_new(int n){
+    bench_plan *p=malloc(sizeof(*p));
+    if(!p) return NULL;
+    p->setup=pffftd_new_setup(n,PFFFT_COMPLEX);
+    if(!p->setup){free(p);return NULL;}
+    p->bytes=n*2*sizeof(double);
+    return p;
+}
+__declspec(dllexport) void bench_exec(bench_plan *p, double *in, double *out){
+    double *buf=pffftd_aligned_malloc(2*p->bytes);
+    if(!buf) abort();
+    memcpy(buf,in,p->bytes);
+    pffftd_transform_ordered(p->setup,buf,buf,buf+p->bytes/sizeof(double),PFFFT_FORWARD);
+    memcpy(out,buf,p->bytes);
+    pffftd_aligned_free(buf);
+}
