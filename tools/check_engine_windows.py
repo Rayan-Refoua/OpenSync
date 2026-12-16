@@ -41,7 +41,7 @@ def race_tests():
             flags = ["-ldflags", f"-extldflags={lib.as_posix()}"]
         subprocess.run([
             "go", "test", "-race", *flags, "./internal/autosync", "./internal/researchmatch",
-            "-run", "ChronologyEndpoints|ShortPartition|ScreenPreserves|SharedReference|Occupancy",
+            "-run", "ChronologyEndpoints|ShortPartition|ScreenPreserves|SharedReference|Occupancy|RankedSpectrum|ProgressiveDraft|EnvelopeBuckets|Distributed",
         ], cwd=ROOT, check=True)
 
 

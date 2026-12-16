@@ -441,6 +441,10 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	}
 	stages["initial_verification_seconds"] = time.Since(stage).Seconds()
 	observe(ctx, ProgressEvent{Kind: "evidence", Stage: "Initial acoustic support", Completed: len(edges), Total: len(pairs)})
+	previewEnabled := len(ledger.Pairs)+len(ledger.Recordings) == 0 && o.Corrections == ""
+	if previewEnabled {
+		previewEvidence(ctx, records, edges, o.ReferenceSource, "First acoustic draft · recovery and independent checks pending")
+	}
 	if o.Mode == "chronological" && (o.FileTimePlacement == nil || *o.FileTimePlacement || o.Analysis.GuideRecorderOrder) &&
 		o.Analysis.Recovery != "off" && o.Analysis.Recovery != "forensic" && !o.Analysis.DisableSearchShortcuts && !o.Analysis.Verification.custom() &&
 		len(ledger.Pairs)+len(ledger.Recordings) == 0 {
@@ -534,6 +538,9 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 		return err
 	}
 	stages["recovery_and_validation_seconds"] = time.Since(stage).Seconds()
+	if previewEnabled {
+		previewEvidence(ctx, records, edges, o.ReferenceSource, "Recovered draft · timing profiles and graph checks pending")
+	}
 	stage = time.Now()
 	progress.set("Evaluating timing models")
 	profiles, err := analyzer.runProfiles(ctx, out, edges, nil)

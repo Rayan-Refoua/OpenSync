@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import subprocess
 import tempfile
+from collections import Counter
 from benchmark_sampling import ROOT, FINGERPRINT, eight_khz, run_profiled, read
 
 def mixed_rate(base, replacements):
@@ -14,7 +15,7 @@ def mixed_rate(base, replacements):
     original = FINGERPRINT.read_text()
     half = eight_khz(original)
     front = half[half.index("var halfBand"):half.index("func extractNativeFingerprints")]
-    for symbol in ("fpPlan", "fpWindow", "selectFloat", "fingerprintSpectrum",
+    for symbol in ("fpPlan", "fpWindow", "selectFloat", "fingerprintSpectrum", "rankedSpectrum",
                    "fingerprintPreciseMagnitude", "FingerprintSamples", "fingerprintVariants",
                    "fingerprintFromSpectrum", "isFingerprintMaximum"):
         front = re.sub(r"\b" + symbol + r"\b", symbol + "Half", front)
@@ -51,9 +52,10 @@ def build(exe, profile, baseline, mixed):
                 "native_chronology_first", "native_distributed", "native_measure",
                 "native_occupied_search", "native_pipeline", "native_profiles",
                 "native_refinement", "native_short_search", "native_verify",
-                "prepared_correlation",
+                "prepared_correlation", "native_fingerprint", "native_recovery",
+                "native_direct_fingerprint", "native_direct_distributed", "observer", "distributed",
             ):
-                package = "researchmatch" if name == "prepared_correlation" else "autosync"
+                package = "researchmatch" if name in {"prepared_correlation", "distributed"} else "autosync"
                 rel = f"internal/{package}/{name}.go"
                 local = base / f"{name}.go"
                 local.write_bytes(subprocess.check_output(
@@ -104,6 +106,7 @@ def main():
         metrics = read(out/"native-run-profile.json")
         payload = read(out/"OpenSync.opensync")["payload"]
         result = dict(peak_bytes=peak, seconds=metrics["total_seconds"], stages=metrics["stages"],
+                      placements=dict(Counter(m["status"] for m in payload["timing_models"])),
                       work=metrics["verification_work"], discovery=metrics["discovery_work"],
                       xml=hashlib.sha256((out/"OpenSync.xml").read_bytes()).hexdigest())
         if args.compare:

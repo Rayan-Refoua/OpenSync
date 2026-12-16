@@ -70,6 +70,15 @@ func selectFloat(a []float32, k int) float32 {
 	return a[k]
 }
 func fingerprintSpectrum(samples []int16) []float32 {
+	mag, _, _ := rankedSpectrum(samples, false)
+	return mag
+}
+
+// Coarse magnitude bins identify the two order statistics bracketing
+// the percentile. Log compression is monotonic: weaker bins cannot
+// produce a landmark or suppress any peak above the exact cutoff.
+func rankedSpectrum(samples []int16, sparse bool) ([]float32, float64, float64) {
+	var counts [4096]int
 	frames := 1 + (len(samples)-1024)/128
 	mag := make([]float32, 513*frames)
 	buffer := make([]complex128, 1024)
@@ -82,10 +91,44 @@ func fingerprintSpectrum(samples []int16) []float32 {
 			re := float32(real(buffer[f]) / 512)
 			im := float32(imag(buffer[f]) / 512)
 			absolute := float32(math.Hypot(float64(re), float64(im)))
-			mag[f*frames+t] = float32(math.Log1p(float64(float32(200 * absolute))))
+			if sparse {
+				mag[f*frames+t] = absolute
+				counts[math.Float32bits(absolute)>>20]++
+			} else {
+				mag[f*frames+t] = float32(math.Log1p(float64(float32(200 * absolute))))
+			}
 		}
 	}
-	return mag
+	if !sparse {
+		return mag, 0, 0
+	}
+	rankStart := time.Now()
+	values := mag[8*frames : 385*frames]
+	pos := .97 * float64(len(values)-1)
+	left := int(pos)
+	base, bin := 0, 0
+	for base+counts[bin] <= left {
+		base += counts[bin]
+		bin++
+	}
+	top := make([]float32, 0, min(len(values)-base, len(values)/16))
+	for i, v := range values {
+		if int(math.Float32bits(v)>>20) < bin || v == 0 {
+			values[i] = 0
+			continue
+		}
+		values[i] = float32(math.Log1p(float64(200 * v)))
+		top = append(top, values[i])
+	}
+	base = len(values) - len(top)
+	at := func(k int) float32 {
+		if k < base {
+			return 0
+		}
+		return selectFloat(top, k-base)
+	}
+	a, b := at(left), at(left+1)
+	return mag, float64(a) + float64(b-a)*(pos-float64(left)), time.Since(rankStart).Seconds()
 }
 
 // A float32 plateau can be a rounding artefact rather than two acoustic
@@ -111,31 +154,37 @@ func fingerprintVariants(samples []int16, startSeconds float64) ([]Fingerprint, 
 		return []Fingerprint{}, nil, FingerprintMetrics{Chunks: 1}
 	}
 	begin := time.Now()
-	mag := fingerprintSpectrum(samples)
-	stft := time.Since(begin).Seconds()
-	h, m := fingerprintFromSpectrum(samples, startSeconds, mag, false)
+	mag, threshold, ranking := rankedSpectrum(samples, true)
+	stft := time.Since(begin).Seconds() - ranking
+	h, m := fingerprintFromSpectrum(samples, startSeconds, mag, false, threshold)
 	m.STFT = stft
+	m.Percentile = ranking
 	var alternative []Fingerprint
 	if m.TiedPeaks > 0 {
-		alternative, _ = fingerprintFromSpectrum(samples, startSeconds, mag, true)
+		alternative, _ = fingerprintFromSpectrum(samples, startSeconds, mag, true, threshold)
 	}
 	return h, alternative, m
 }
-func fingerprintFromSpectrum(samples []int16, startSeconds float64, mag []float32, resolveTies bool) ([]Fingerprint, FingerprintMetrics) {
+func fingerprintFromSpectrum(samples []int16, startSeconds float64, mag []float32, resolveTies bool, cutoff ...float64) ([]Fingerprint, FingerprintMetrics) {
 	metrics := FingerprintMetrics{Chunks: 1}
 	if len(samples) < 1024 {
 		return []Fingerprint{}, metrics
 	}
 	frames := 1 + (len(samples)-1024)/128
 	begin := time.Now()
-	values := append([]float32(nil), mag[8*frames:385*frames]...)
-	position := .97 * float64(len(values)-1)
-	left := int(math.Floor(position))
-	a := selectFloat(values, left)
-	threshold := float64(a)
-	if left+1 < len(values) {
-		b := selectFloat(values, left+1)
-		threshold += float64(b-a) * (position - float64(left))
+	var threshold float64
+	if len(cutoff) > 0 {
+		threshold = cutoff[0]
+	} else {
+		values := append([]float32(nil), mag[8*frames:385*frames]...)
+		position := .97 * float64(len(values)-1)
+		left := int(math.Floor(position))
+		a := selectFloat(values, left)
+		threshold = float64(a)
+		if left+1 < len(values) {
+			b := selectFloat(values, left+1)
+			threshold += float64(b-a) * (position - float64(left))
+		}
 	}
 	metrics.Percentile = time.Since(begin).Seconds()
 	begin = time.Now()
