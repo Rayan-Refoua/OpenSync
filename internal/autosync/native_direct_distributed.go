@@ -34,8 +34,12 @@ func (b *boundedFeatureBuffer) Write(p []byte) (int, error) {
 	return b.Buffer.Write(p)
 }
 func distributedFeaturesForRecord(ctx context.Context, r MediaRecord, path string) error {
+	return scheduledDistributedFeatures(ctx, r, path, nil)
+}
+
+func scheduledDistributedFeatures(ctx context.Context, r MediaRecord, path string, schedule func(int, func(int))) error {
 	if memoryWorkspace(ctx) == nil {
-		return distributedFeatures(ctx, r.Cache, path)
+		return distributedFeatures(ctx, r.Cache, path, schedule)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -90,7 +94,7 @@ func distributedFeaturesForRecord(ctx context.Context, r MediaRecord, path strin
 		decoded <- err
 	}()
 	data := &boundedFeatureBuffer{limit: 64 << 20}
-	featureErr := researchmatch.WriteDistributed(output, data, 1)
+	featureErr := researchmatch.WriteDistributedMono(output, data, schedule)
 	if featureErr != nil {
 		cancel()
 		input.CloseWithError(featureErr)

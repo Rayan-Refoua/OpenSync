@@ -39,7 +39,7 @@ type NativeDistributedReport struct {
 	ScheduledRefHours      float64                 `json:"scheduled_reference_hours,omitempty"`
 }
 
-func distributedFeatures(ctx context.Context, source, path string) error {
+func distributedFeatures(ctx context.Context, source, path string, schedule func(int, func(int))) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	tool, err := mediaTool("ffmpeg")
@@ -61,7 +61,7 @@ func distributedFeatures(ctx context.Context, source, path string) error {
 	if err = command.Start(); err != nil {
 		return err
 	}
-	if err = researchmatch.WriteDistributed(pipe, temp, 1); err != nil {
+	if err = researchmatch.WriteDistributedMono(pipe, temp, schedule); err != nil {
 		command.Process.Kill()
 		command.Wait()
 		return err
@@ -277,7 +277,7 @@ func runNativeDistributed(ctx context.Context, records []MediaRecord, layout []N
 					continue
 				}
 				if ctx.Err() == nil {
-					errs[j] = distributedFeaturesForRecord(ctx, records[i], paths[i])
+					errs[j] = scheduledDistributedFeatures(ctx, records[i], paths[i], schedule)
 				}
 			}
 		}()

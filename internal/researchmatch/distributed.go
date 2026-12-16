@@ -5,6 +5,7 @@ package researchmatch
 // Nothing in this file certifies a relationship or supplies fine timing.
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -22,6 +23,72 @@ const featureHop = 80
 const featureRate = 8000
 
 var distributedBands = [][2]float64{{100, 350}, {350, 700}, {700, 1200}, {1200, 2200}, {2200, 3500}}
+
+// WriteDistributedMono batches one decoder stream across the analysis pool.
+// Each block starts with the preceding frame so its first retained delta
+// agrees exactly with the serial writer. Only the first block emits a header.
+func WriteDistributedMono(pcm io.Reader, out io.Writer, schedule func(int, func(int))) error {
+	if schedule == nil {
+		return WriteDistributed(pcm, out, 1)
+	}
+	const frameBytes = 512 * 4
+	const stride = featureHop * 4
+	const block = 128 * stride
+	const batch = 32
+	buf := make([]byte, frameBytes+batch*block)
+	if _, err := io.ReadFull(pcm, buf[:frameBytes]); err != nil {
+		return fmt.Errorf("insufficient PCM: %w", err)
+	}
+	first := true
+	for {
+		n, err := io.ReadFull(pcm, buf[frameBytes:])
+		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+			return err
+		}
+		blocks := (n + block - 1) / block
+		if blocks == 0 && !first {
+			return nil
+		}
+		blocks = max(1, blocks)
+		results := make([]bytes.Buffer, blocks)
+		errs := make([]error, blocks)
+		schedule(blocks, func(i int) {
+			data := buf[i*block : frameBytes+min(n, (i+1)*block)]
+			errs[i] = WriteDistributed(bytes.NewReader(data), &results[i], 1)
+		})
+		for i := range results {
+			if errs[i] != nil {
+				return errs[i]
+			}
+			data := results[i].Bytes()
+			if !first {
+				data = data[len(featureMagic)+4+4*len(distributedBands):]
+			}
+			if len(data) > 0 {
+				written, e := out.Write(data)
+				if e != nil {
+					return e
+				}
+				if written != len(data) {
+					return io.ErrShortWrite
+				}
+			}
+			first = false
+		}
+		if err != nil {
+			return nil
+		}
+		copy(buf[:frameBytes], buf[n:n+frameBytes])
+	}
+}
+
+var distributedWindow = func() [512]float64 {
+	var w [512]float64
+	for i := range w {
+		w[i] = .5 - .5*math.Cos(2*math.Pi*float64(i)/512)
+	}
+	return w
+}()
 
 // WriteDistributed consumes interleaved little-endian float32 PCM at 8 kHz.
 // Only one STFT window is buffered. Feature files are streamed and can be read
@@ -61,7 +128,7 @@ func WriteDistributed(pcm io.Reader, output io.Writer, channels int) error {
 	for {
 		for ch := 0; ch < channels; ch++ {
 			for i := range fft {
-				fft[i] = complex(window[i*channels+ch]*(.5-.5*math.Cos(2*math.Pi*float64(i)/512)), 0)
+				fft[i] = complex(window[i*channels+ch]*distributedWindow[i], 0)
 			}
 			if err := dsp.FFT(fft); err != nil {
 				return err

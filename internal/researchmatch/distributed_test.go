@@ -12,6 +12,29 @@ import (
 	"testing"
 )
 
+func TestDistributedMonoBlockParity(t *testing.T) {
+	random := rand.New(rand.NewSource(2026))
+	var pcm bytes.Buffer
+	for i := 0; i < 512+4200*80; i++ {
+		binary.Write(&pcm, binary.LittleEndian, float32(random.NormFloat64()))
+	}
+	for _, frames := range []int{0, 128, 4096, 4199} {
+		data := pcm.Bytes()[:4*(512+frames*80)+3]
+		var serial, parallel bytes.Buffer
+		if err := WriteDistributed(bytes.NewReader(data), &serial, 1); err != nil {
+			t.Fatal(err)
+		}
+		err := WriteDistributedMono(bytes.NewReader(data), &parallel, func(n int, work func(int)) {
+			for i := n - 1; i >= 0; i-- {
+				work(i)
+			}
+		})
+		if err != nil || !bytes.Equal(serial.Bytes(), parallel.Bytes()) {
+			t.Fatalf("frame count %d: %v", frames, err)
+		}
+	}
+}
+
 func TestDistributedBucketsPreserveStatisticsAndPeaks(t *testing.T) {
 	root := t.TempDir()
 	ref, query := make([][]float64, 5), make([][]float64, 5)
