@@ -26,6 +26,24 @@ The project combines a native synchronization engine with a desktop timeline for
 
 ---
 
+## Screenshots
+
+The Windows workstation includes a multitrack waveform timeline, synchronized camera monitor, recording inspector, match review and export controls. These screenshots use generated demo media and illustrative provisional placements.
+
+### Timeline and multicamera monitor
+
+![OpenSync multitrack timeline with three camera previews and the recording inspector](assets/screenshots/timeline.jpg)
+
+### Match review
+
+![OpenSync match review with candidate queue, paired video previews and audio waveforms](assets/screenshots/match-review.jpg)
+
+### Synchronization setup and export
+
+| Project setup | Premiere XML export |
+| --- | --- |
+| [![Synchronization setup](assets/screenshots/synchronization-setup.jpg)](assets/screenshots/synchronization-setup.jpg) | [![Premiere XML options](assets/screenshots/export-options.jpg)](assets/screenshots/export-options.jpg) |
+
 ## Why OpenSync?
 
 Commercial synchronization software has demonstrated how valuable automatic multicamera alignment can be. OpenSync aims to provide these capabilities as an open, inspectable, independently developed engineering project.
