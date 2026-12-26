@@ -1,3 +1,4 @@
+import { auditionLevels, reasonFor, timelinePosition, reviewEffect, matchingPairs, nextPending, auditFacts } from "./match-queue.js";
 import { addReviewActionHelp } from "./review-action-help.js";
 
 const timingChecks = {
@@ -37,7 +38,7 @@ export function describeTimingReview(candidate) {
       `${tuningLabels[code]} — a window scored ${measured.toFixed(4)}. This run required ${threshold.toFixed(4)}.`,
     ] : []);
   const advice = tuning.length
-    ? "For future runs, find the listed setting under Sync Settings → Matching and verification. Lowering it can admit that window and can also admit false matches. The timing checks above still apply."
+    ? "For future runs, find the listed setting under Synchronize → Engine settings → Verification. Lowering it can admit that window and can also admit false matches. The timing checks above still apply."
     : summary ? "The saved evidence does not identify an adjustable threshold that would help this pair."
       : "Run synchronization again with this version to capture the gate details and any relevant tuning evidence.";
   return {summary, lines: [...reasons, ...tuning], advice};
@@ -56,11 +57,35 @@ export function setupMatchReview(h) {
   let candidates = [], active, request, context, voices = [], audio, start, end;
   let listening = 0, lastSolo = 0, frame = 0, playing = false, saving = false;
   let draft = null, batchPreview = [];
+  let visible = [], filter = "all", loop = false, fitWaves = false, cursor = 0;
+  let sectionStart = 0, sectionDuration = 0, levelMatch = false, levels = [1,1];
+  let lastBuffers = [];
+  function volume(i) {
+    return (levelMatch ? levels[i] : 1) * (listening===2 ? .5 : +(listening===i));
+  }
+  const search = $("mrSearch");
+  const node = (tag,text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    return el;
+  };
+  function tools(batch) {
+    $("matchBatch").hidden = !batch;
+    $("mrEvidence").hidden = batch;
+    $("mrEvidenceTab").setAttribute("aria-pressed", String(!batch));
+    $("mrBatchTab").setAttribute("aria-pressed", String(batch));
+  }
+  $("mrEvidenceTab").onclick = () => tools(false);
+  $("mrBatchTab").onclick = () => tools(true);
 
   const sectionsByCandidate = new Map();
   const decisionFor = (id) => draft ? draft.decisions?.[id] : h.state.project?.graph?.manual_candidate_decisions?.[id];
   const waveformFor = (id) => draft ? draft.waveforms?.[id] : h.state.project?.graph?.automatic_waveform_matches?.[id];
   const pendingEdits = () => draft?.pending || 0;
+  function notice(text) {
+    $("mrNotice").textContent = text;
+    $("mrNotice").hidden = !text;
+  }
   const reviewedLabels = {accepted: "Accepted placement", confirmed: "Manually confirmed", rejected: "Rejected"};
   windowLength.value = localStorage.getItem("matchReviewWindow") || "4";
   if (!windowLength.value) windowLength.value = "4";
@@ -71,7 +96,7 @@ export function setupMatchReview(h) {
     const remaining = sectionsByCandidate.get(sectionKey()).remaining.length;
     const shuffle = $("matchShuffle");
     shuffle.disabled = remaining === 0;
-    shuffle.firstChild.textContent = remaining ? `Shuffle section (${remaining}) ` : "All sections visited ";
+    shuffle.firstChild.textContent = remaining ? `Shuffle · ${remaining} ` : "Visited all ";
   }
 
   function setSections() {
@@ -91,27 +116,45 @@ export function setupMatchReview(h) {
       sectionsByCandidate.set(key, {at: start, remaining});
     }
     position.value = sectionsByCandidate.get(key).at;
+    position.disabled = Number(position.max) <= start;
+    $("mrFrom").textContent = start.toFixed(2) + "s";
+    $("mrTo").textContent = end.toFixed(2) + "s";
     updateShuffle();
   }
 
   function audioMode(mode) {
     listening = mode;
+    $("mrSoloA").setAttribute("aria-pressed",String(mode !== 1));
+    $("mrSoloB").setAttribute("aria-pressed",String(mode !== 0));
     if (mode !== 2) lastSolo = mode;
     $("matchAB").firstChild.textContent = mode === 2 ? "Solo A/B " : `Audio ${mode ? "B" : "A"} `;
     $("matchBoth").setAttribute("aria-pressed", String(mode === 2));
-    voices.forEach(({gain}, i) => gain.gain.setTargetAtTime(mode === 2 ? .5 : +(mode === i), context.currentTime, .008));
+    voices.forEach(({gain}, i) => gain.gain.setTargetAtTime(volume(i), context.currentTime, .008));
   }
 
+  function showCursor(seconds) {
+    cursor = Math.max(0,Math.min(seconds,sectionDuration));
+    plotFrame.style.setProperty("--match-playhead", sectionDuration ? 100*cursor/sectionDuration+"%" : "-1%");
+    if (!active) return;
+    $("mrClockA").textContent = (sectionStart + active.shift + cursor).toFixed(3)+" s";
+    $("mrClockB").textContent = (sectionStart + cursor).toFixed(3)+" s";
+  }
+  function cue(seconds) {
+    showCursor(seconds);
+    videos.forEach((v,i) => {
+      if (previews[i] && v.readyState >= 1) v.currentTime = previews[i].start + cursor;
+    });
+  }
   function stop() {
-    playing = false;
+    playing = false; $("matchPlay").dataset.playing = "false";
     cancelAnimationFrame(frame);
     for (const {voice} of voices) {
       try { voice.stop(); } catch {}
     }
     for (const video of videos) video.pause();
     voices = [];
-    $("matchPlay").firstChild.textContent = "Play window ";
-    plotFrame.style.setProperty("--match-playhead", "-1%");
+    $("matchPlay").firstChild.textContent = "Play ";
+    cue(0);
   }
   function clearVideo(i) {
     const video = videos[i];
@@ -136,7 +179,7 @@ export function setupMatchReview(h) {
       if (job.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       previews[lane] = { url, start: Math.max(0, at - origin) };
-      video.onloadedmetadata = () => { video.currentTime = previews[lane].start; };
+      video.onloadedmetadata = () => { if (previews[lane]?.url === url) video.currentTime = previews[lane].start + cursor; };
       video.onloadeddata = () => { label.textContent = ""; };
       video.onerror = () => { label.textContent = "Picture unavailable · audio still works"; };
       video.src = url;
@@ -150,28 +193,41 @@ export function setupMatchReview(h) {
     return (queue || []).filter((c) => !c.auditOnly && !decisionFor(c.id));
   }
   function draw() {
-    const width = canvas.width, height = canvas.height;
+    const scale = Math.min(2,window.devicePixelRatio || 1);
+    const width = canvas.width = Math.max(2,Math.round(plotFrame.clientWidth*scale));
+    const height = canvas.height = Math.max(2,Math.round(plotFrame.clientHeight*scale));
     plot.fillStyle = "#141a20";
     plot.fillRect(0, 0, width, height);
+    plot.fillStyle = "#26333e";
+    for (let i=1;i<10;i++) plot.fillRect(Math.floor(i*width/10),0,1,height);
+    plot.fillRect(0,height/2,width,1);
     for (let lane = 0; lane < 2; lane++) {
       const middle = height * (lane ? .75 : .25);
       plot.strokeStyle = lane ? "#d9a570" : "#7bc8d8";
       plot.beginPath();
       const pcm = audio?.[lane]?.getChannelData(0);
+      const right = audio?.[lane]?.getChannelData(1);
+      let gain = 1;
+      if (fitWaves && pcm) {
+        let peak = 0;
+        for (let i=0;i<pcm.length;i++) peak=Math.max(peak,Math.abs(pcm[i]),Math.abs(right[i]));
+        gain = 1/Math.max(.001,peak);
+      }
       for (let x = 0; x < width; x++) {
         let lo = 0, hi = 0;
         if (pcm) {
-          for (let i = Math.floor(x * pcm.length / width); i < (x + 1) * pcm.length / width; i++) {
-            lo = Math.min(lo, pcm[i]);
-            hi = Math.max(hi, pcm[i]);
+          for (let i = Math.floor(x * pcm.length / width); i < Math.min(pcm.length,Math.ceil((x+1)*pcm.length/width)); i++) {
+            lo = Math.min(lo, pcm[i],right[i]);
+            hi = Math.max(hi, pcm[i],right[i]);
           }
         }
-        plot.moveTo(x, middle - hi * height * .21);
-        plot.lineTo(x, middle - lo * height * .21 + 1);
+        plot.moveTo(x, middle - hi * gain * height * .21);
+        plot.lineTo(x, middle - lo * gain * height * .21 + 1);
       }
       plot.stroke();
     }
   }
+  new ResizeObserver(() => { if (dialog.open) draw(); }).observe(plotFrame);
   async function load() {
     stop();
     request?.abort();
@@ -183,7 +239,11 @@ export function setupMatchReview(h) {
     draw();
     if (!active) return;
     const at = Number(position.value), duration = Math.min(length(), end - at);
-    $("matchWindow").textContent = `Query ${at.toFixed(3)}s  ·  Reference ${(at + active.shift).toFixed(3)}s  ·  ${duration.toFixed(2)}s window`;
+    sectionStart = at;
+    sectionDuration = duration;
+    showCursor(0);
+    $("matchWindow").textContent = at.toFixed(3)+" – "+(at+duration).toFixed(3)+" s";
+    $("matchWindow").title = "Candidate source time in the audition window";
     status.textContent = "Reading audio…";
     try {
       context ??= new AudioContext({ sampleRate: 48000 });
@@ -191,6 +251,8 @@ export function setupMatchReview(h) {
       const options = [[active.reference, Math.max(0, at + active.shift)], [active.query, at]];
       const result = await Promise.all(options.map(async ([clip, start]) => {
         const query = new URLSearchParams({g: generation, clip, start, duration});
+        const existing = lastBuffers.find(item => item.key === query.toString());
+        if (existing) return existing;
         const response = await fetch(`/media/review-audio?${query}`, {signal: job.signal});
         if (!response.ok) throw Error(await response.text());
         const pcm = new Float32Array(await response.arrayBuffer());
@@ -199,10 +261,13 @@ export function setupMatchReview(h) {
           const output = buffer.getChannelData(channel);
           for (let i = 0; i < output.length; i++) output[i] = pcm[i * 2 + channel];
         }
-        return buffer;
+        return {key:query.toString(),buffer};
       }));
       if (request !== job || job.signal.aborted) return;
-      audio = result;
+      lastBuffers = result;
+      audio = result.map(item=>item.buffer);
+      levels = auditionLevels(audio);
+      $("mrLevels").title = "Reduce the louder side for this audition only. " + levels.map((g,i)=>(i?"B ":"A ")+(20*Math.log10(g)).toFixed(1)+" dB").join(" · ");
       $("matchPlay").disabled = false;
       draw();
       status.textContent = "Ready to audition";
@@ -213,21 +278,17 @@ export function setupMatchReview(h) {
   }
   function choose(id) {
     if (saving) return;
+    const previousQuery = active?.query, previousTime = Number(position.value);
     active = candidates.find((candidate) => candidate.id === id);
     const review = active && describeTimingReview(active);
-    $("matchTimingReason").hidden = !review;
-    if (review) {
-      $("matchTimingChecks").replaceChildren(...review.lines.map((line) => {
-        const item = document.createElement("li");
-        item.textContent = line;
-        return item;
-      }));
-      $("matchTimingAdvice").textContent = review.advice;
-    }
     if (!active) {
-      $("matchAccept").disabled = true;
-      $("matchRejectNext").disabled = true;
-      status.textContent = "No remaining candidates.";
+      request?.abort();
+      stop();
+      audio = null;
+      videos.forEach((_,i)=>clearVideo(i));
+      $("matchAccept").disabled = $("matchRejectNext").disabled = $("matchPlay").disabled = true;
+      $("mrEffect").textContent = "No pair selected";
+      status.textContent = "";
       return;
     }
     const { reference, query, shift } = active;
@@ -240,76 +301,149 @@ export function setupMatchReview(h) {
       videoStates[i].textContent = "";
     }
     const clips = h.state.project.clips, r = clips[reference], q = clips[query];
+    dialog.classList.toggle("mrAudioOnly", !r.video && !q.video && !r.missing && !q.missing);
     start = Math.max(0, -shift);
     end = Math.min(q.duration, r.duration - shift);
     setSections();
-    $("matchReference").textContent = `Reference · ${r.name}`;
-    $("matchQuery").textContent = `Candidate · ${q.name}`;
-    for (const [clip, id, label] of [[r, "matchMetaA", "A · Reference"], [q, "matchMetaB", "B · Candidate"]]) {
-      const video = clip.metadata?.video;
-      $(id).textContent = `${label}  /  ${clip.name}  ·  ${clip.duration.toFixed(2)}s${video?.width ? `  ·  ${video.width}×${video.height}  ·  ${video.codec_name || "video"}` : ""}`;
-      $(id).title = clip.source;
+    if (previousQuery === query && previousTime >= start && previousTime <= Number(position.max)) {
+      position.value = previousTime;
+      const section = sectionsByCandidate.get(sectionKey());
+      section.at = previousTime;
+      section.remaining = section.remaining.filter(at=>Math.abs(at-previousTime)>=length()/2);
+      updateShuffle();
     }
+    $("mrEvidence").scrollTop = 0;
+    $("matchReference").textContent = "A";
+    $("matchQuery").textContent = "B";
+    $("matchReference").title = r.name;
+    $("matchQuery").title = q.name;
+    for (const [clip,lane] of [[r,"A"],[q,"B"]]) {
+      const video = clip.metadata?.video, sound = clip.metadata?.audio;
+      $("matchMeta"+lane).textContent = clip.name;
+      $("matchMeta"+lane).title = clip.source || clip.name;
+      $("mrSpec"+lane).textContent = [clip.duration.toFixed(2)+" s",
+        video?.width && video.width+"×"+video.height,video?.codec_name,
+        sound?.sample_rate && Number(sound.sample_rate)/1000+" kHz",
+        sound?.channels && sound.channels+" ch"].filter(Boolean).join(" · ");
+    }
+    $("mrReason").textContent = reasonFor(active);
+    $("mrMetrics").replaceChildren(...auditFacts(active,r,q).flatMap(([label,value]) => [node("dt",label),node("dd",value)]));
+    const lines = review?.lines || [active.auditOnly ? "Recorder chronology guided this acoustic match. Listen here to check it without changing the placement." : "This offset was retained for manual inspection. Check the same event at several points across the overlap."];
+    $("matchTimingChecks").replaceChildren(...lines.map(line=>node("li",line)));
+    $("matchTimingAdvice").textContent = review?.advice || "";
+    const others = candidates.filter(c=>c.query===query && c.id!==active.id);
+    $("mrAlternatives").hidden = !others.length;
+    $("mrOffsets").replaceChildren(...others.map(c=>{
+      const ref = clips[c.reference];
+      const b = node("button","");
+      b.append(node("strong",ref.name),node("small",timelinePosition(c,ref)+" · Δ "+c.shift.toFixed(3)+"s"),
+        node("small",reviewedLabels[decisionFor(c.id)] || reasonFor(c)));
+      b.onclick = () => {
+        if (!visible.includes(c)) { search.value="";filter="all";renderQueue(); }
+        selectCard(c);
+      };
+      return b;
+    }));
     const accept = $("matchAccept"), shortcut = document.createElement("kbd");
     shortcut.textContent = "F";
     const decision = decisionFor(id);
-    accept.replaceChildren(!active.canAccept ? "Confirm match & next " :
-      r.state === "unresolved" ? "Accept within group & next " : "Accept placement & next ", shortcut);
+    $("mrEffect").textContent = reviewEffect(active,r,q,decision);
+    accept.replaceChildren(!active.canAccept ? "Confirm & next " :
+      r.state === "unresolved" ? "Place in group & next " : "Place & next ", shortcut);
+    if (decision) accept.textContent = reviewedLabels[decision] || "Reviewed";
     accept.disabled = !!decision || active.auditOnly || r.missing || q.missing;
     $("matchAccept").title = !active.canAccept
       ? "Save human confirmation in project history. The existing placement stays in place."
       : r.state === "unresolved" ? "Save relative timing in a group separate from the main timeline." : "Place the query at this offset in a new revision";
     $("matchRejectNext").disabled = !!decision || active.auditOnly;
     if (active.auditOnly) {
-      accept.textContent = "Verified placement · audition only";
+      accept.textContent = "Audit only";
       accept.title = "Review the chronology-guided acoustic match";
     }
     void load();
   }
-  function open(index = h.state.selected, preferredID) {
-    h.stop();
-    candidates = (draft ? draft.candidates : h.state.project?.manualCandidates) || [];
-    if (!candidates.length) {
-      h.message("No saved match candidates to review");
-      return;
-    }
+  const pendingPair = c => !c.auditOnly && !decisionFor(c.id);
+  function selectCard(c, focus = true) {
+    if (saving) return;
+    if (c !== active || !c) choose(c?.id);
+    const at = visible.indexOf(c);
+    $("mrPrev").disabled = at <= 0;
+    $("mrNext").disabled = at < 0 || at >= visible.length-1;
+    $("mrSkip").disabled = !nextPending(visible,c?.id,pendingPair);
+    const card = list.children[at];
+    if (focus) (card || $(pendingEdits() ? "matchUndo" : "closeMatchReview")).focus({preventScroll:true});
+    card?.scrollIntoView({block:"nearest"});
+  }
+  function renderQueue(preferredID = active?.id, focus = false) {
     const clips = h.state.project.clips;
-    const pending = available();
-    $("verifyReviewMatches").disabled = !pending.some((c) => c.canAccept);
-    $("matchQueueCount").textContent = `${pending.length} to review · ${candidates.filter((c) => c.auditOnly).length} chronology-verified`;
-    $("matchUndo").disabled = !pendingEdits();
-    $("matchDraftCount").textContent = pendingEdits() ? `${pendingEdits()} unsaved` : "";
-    $("closeMatchReview").textContent = pendingEdits() ? "Save & return" : "Return to timeline";
-    list.replaceChildren(...candidates.map((c) => {
-      const reference = clips[c.reference];
-      const position = reference.state === "unresolved" ? "Relative to reference" : `Timeline ≈ ${(reference.start + c.shift * reference.rate).toFixed(3)}s`;
-      const card = document.createElement("button");
+    visible = matchingPairs(candidates,clips,decisionFor,filter,search.value);
+    $("mrFound").textContent = visible.length+" / "+candidates.length;
+    $("mrEmpty").hidden = !!visible.length;
+    dialog.classList.toggle("mrNoPair", !visible.length);
+    dialog.querySelector(".matchComparison").inert = !visible.length;
+    for (const b of $("mrFilters").children) b.setAttribute("aria-pressed",String(b.dataset.filter===filter));
+    list.replaceChildren(...visible.map(c => {
+      const card = node("button","");
+      const ref = clips[c.reference];
       card.className = "matchCard";
       card.dataset.candidate = c.id;
       card.dataset.evidence = c.status;
       const decision = decisionFor(c.id);
-      const review = describeTimingReview(c);
       if (decision) card.dataset.reviewed = decision;
-      for (const [tag, value] of [
-        ["strong", clips[c.query].name], ["span", `↳ ${reference.name}`],
-        ["small", `${position}  ·  Δ ${c.shift.toFixed(3)}s`],
-        ["small", c.auditOnly ? "Chronology + acoustics verified" : c.status.replaceAll("_", " ")],
-        ...(review?.summary ? [["small", review.summary]] : []),
-        ...(decision ? [["small", waveformFor(c.id) ? "✓ Accepted by waveform" : `✓ ${reviewedLabels[decision]}`]] : []),
-      ]) {
-        const line = document.createElement(tag);
-        line.textContent = value;
-        if (value === review?.summary) line.title = value;
-        card.append(line);
-      }
-      card.onclick = () => choose(c.id);
+      const label = decision ? (waveformFor(c.id) ? "✓ Waveform accepted" : (decision==="rejected" ? "× " : "✓ ")+reviewedLabels[decision]) : reasonFor(c);
+      card.append(node("small",label),node("strong",clips[c.query].name),node("span","↳ "+ref.name),
+        node("small",timelinePosition(c,ref)+" · Δ "+c.shift.toFixed(3)+"s"));
+      card.title = clips[c.query].name+" ↔ "+ref.name+" · "+label;
+      if (active?.id===c.id) card.setAttribute("aria-current","true");
+      card.onclick = () => selectCard(c);
       return card;
     }));
-    const selected = candidates.find((c) => c.id === preferredID) || pending.find((c) => c.query === index) || pending[0] || candidates[0];
-    if (!dialog.open) dialog.showModal();
-    choose(selected.id);
-    list.querySelector('[aria-current="true"]')?.focus();
+    selectCard(visible.find(c=>c.id===preferredID) || visible.find(pendingPair) || visible[0],focus);
   }
+  function open(index = h.state.selected, preferredID) {
+    h.stop();
+    const first = !dialog.open;
+    if (first) {
+      notice("");
+      filter="all"; search.value=""; tools(false); sectionsByCandidate.clear();
+      active = null;
+    }
+    const previous = candidates;
+    candidates = [...((draft ? draft.candidates : h.state.project?.manualCandidates) || [])];
+    if (!first && draft) {
+      const ids = new Set(candidates.map(c=>c.id));
+      for (const c of previous) if (decisionFor(c.id) && !ids.has(c.id)) candidates.push(c);
+    }
+    if (first && !candidates.length) {
+      h.message("No saved match candidates to review");
+      return;
+    }
+    const pending = available();
+    const total = candidates.filter(c => !c.auditOnly).length;
+    $("verifyReviewMatches").disabled = !pending.some(c=>c.canAccept);
+    $("matchQueueCount").textContent = pending.length+" pending · "+(total-pending.length)+" decided · "+(candidates.length-total)+" audit";
+    $("matchProgress").max = total || 1;
+    $("matchProgress").value = total-pending.length;
+    $("matchUndo").disabled = !pendingEdits();
+    $("matchDraftCount").textContent = pendingEdits() ? pendingEdits()+" unsaved "+(pendingEdits()===1?"edit":"edits") : "No draft edits";
+    $("closeMatchReview").textContent = pendingEdits() ? "Save & return" : "Return to timeline";
+    const selected = candidates.find(c=>c.id===preferredID) || pending.find(c=>c.query===index) || pending[0] || candidates[0];
+    if (first) dialog.showModal();
+    active = null;
+    renderQueue(selected?.id,true);
+  }
+  search.oninput = () => renderQueue();
+  for (const b of $("mrFilters").children) b.onclick = () => { filter=b.dataset.filter; renderQueue(); };
+  function step(delta) {
+    const next = visible[visible.indexOf(active)+delta];
+    if (next) selectCard(next);
+  }
+  $("mrPrev").onclick = () => step(-1);
+  $("mrNext").onclick = () => step(1);
+  $("mrSkip").onclick = () => {
+    const next = nextPending(visible,active?.id,pendingPair);
+    if (next) selectCard(next);
+  };
   $("openMatchReview").onclick = () => open();
   $("closeMatchReview").onclick = async () => {
     if (saving) return;
@@ -327,7 +461,7 @@ export function setupMatchReview(h) {
       }
       dialog.close();
     } catch (error) {
-      status.textContent = error.message || String(error);
+      notice(error.message || String(error));
     } finally {
       setBusy(false);
     }
@@ -336,7 +470,7 @@ export function setupMatchReview(h) {
     event.preventDefault();
     if (saving) return;
     if (pendingEdits()) {
-      status.textContent = "Use Save & return to save the pending decisions.";
+      notice("Use Save & return to commit the draft or undo the pending decisions.");
       $("closeMatchReview").focus();
     } else {
       $("closeMatchReview").click();
@@ -347,9 +481,16 @@ export function setupMatchReview(h) {
     stop();
     videos.forEach((_, i) => clearVideo(i));
     draft = null;
+    lastBuffers = []; audio = null;
     resetBatchPreview();
   });
+  position.oninput = () => {
+    stop();
+    const at = Number(position.value);
+    $("matchWindow").textContent = at.toFixed(3)+" – "+Math.min(end,at+length()).toFixed(3)+" s";
+  };
   position.onchange = () => {
+    if (!active) return;
     const sections = sectionsByCandidate.get(sectionKey());
     sections.at = Number(position.value);
     sections.remaining = sections.remaining.filter(at => Math.abs(at - sections.at) >= length() / 2);
@@ -357,11 +498,13 @@ export function setupMatchReview(h) {
     void load();
   };
   windowLength.onchange = () => {
+    if (!active) return;
     localStorage.setItem("matchReviewWindow", windowLength.value);
     setSections();
     void load();
   };
   $("matchShuffle").onclick = () => {
+    if (!active) return;
     const sections = sectionsByCandidate.get(sectionKey());
     sections.at = sections.remaining.pop();
     position.value = sections.at;
@@ -370,29 +513,37 @@ export function setupMatchReview(h) {
     list.querySelector('[aria-current="true"]')?.focus();
   };
   $("matchPlay").onclick = async () => {
-    if (playing) { stop(); return; }
+    if (playing) {
+      const current = cursor;
+      stop();
+      cue(current);
+      return;
+    }
     if (!audio) return;
     const bufferSet = audio;
     await context.resume();
     if (!dialog.open || bufferSet !== audio || playing) return;
     const when = context.currentTime + .04;
-    playing = true;
-    $("matchPlay").firstChild.textContent = "Stop audition ";
+    const offset = cursor >= sectionDuration-.001 ? 0 : cursor;
+    playing = true; $("matchPlay").dataset.playing = "true";
+    $("matchPlay").firstChild.textContent = "Pause ";
     for (let i = 0; i < 2; i++) {
       const voice = context.createBufferSource(), gain = context.createGain();
       voice.buffer = audio[i];
-      gain.gain.value = listening === 2 ? .5 : +(listening === i);
+      gain.gain.value = volume(i);
       voice.connect(gain).connect(context.destination);
-      voice.start(when);
+      voice.loop = loop;
+      voice.start(when,offset);
       voices.push({voice, gain});
     }
     audioMode(listening);
     function tick() {
       if (!playing) return;
-      const elapsed = context.currentTime - when;
+      const total = context.currentTime - when + offset;
+      const elapsed = loop ? total % audio[0].duration : total;
       if (elapsed >= audio[0].duration) { stop(); return; }
       if (elapsed >= 0) {
-        plotFrame.style.setProperty("--match-playhead", `${100 * elapsed / audio[0].duration}%`);
+        showCursor(elapsed);
         videos.forEach((video, i) => {
           if (!previews[i] || video.readyState < 2) return;
           const expected = previews[i].start + elapsed;
@@ -406,35 +557,73 @@ export function setupMatchReview(h) {
     frame = requestAnimationFrame(tick);
   };
   $("matchStop").onclick = stop;
+  $("mrSoloA").onclick = () => audioMode(0);
+  $("mrSoloB").onclick = () => audioMode(1);
+  audioMode(0);
+  $("mrLevels").onclick = () => {
+    levelMatch = !levelMatch;
+    $("mrLevels").setAttribute("aria-pressed",String(levelMatch));
+    audioMode(listening);
+  };
+  $("mrScale").onclick = () => {
+    fitWaves = !fitWaves;
+    $("mrScale").setAttribute("aria-pressed",String(fitWaves));
+    draw();
+  };
+  $("mrLoop").onclick = () => {
+    const resume = playing, at = cursor;
+    if (resume) stop();
+    loop = !loop;
+    $("mrLoop").setAttribute("aria-pressed",String(loop));
+    if (resume) { cue(at); $("matchPlay").click(); }
+  };
+  canvas.onclick = event => {
+    if (!active || !audio || saving) return;
+    const resume = playing;
+    stop();
+    cue(sectionDuration * event.offsetX / canvas.clientWidth);
+    if (resume) $("matchPlay").click();
+  };
   $("matchAB").onclick = () => audioMode(lastSolo === 0 ? 1 : 0);
   $("matchBoth").onclick = () => audioMode(listening === 2 ? lastSolo : 2);
   dialog.addEventListener("keydown", (event) => {
     const key = event.key.toLowerCase();
     if ($("matchBatchForm").contains(event.target)) return;
+    if (event.target === search) {
+      if (key === "enter" && active) { event.preventDefault();selectCard(active); }
+      return;
+    }
+    if ((event.ctrlKey && key === "f") || key === "/") {
+      event.preventDefault(); event.stopPropagation(); search.select(); search.focus(); return;
+    }
     if (event.ctrlKey && key === "z" && !event.shiftKey && !event.repeat) {
       event.preventDefault();
       event.stopPropagation();
       $("matchUndo").click();
       return;
     }
+    if (event.key === "Escape" && !pendingEdits()) return;
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.repeat || saving || event.target === windowLength) return;
-    const buttons = {" ": "matchPlay", s: "matchAB", w: "matchBoth", e: "matchShuffle", f: "matchAccept", x: "matchRejectNext"};
+    if (!active) return;
+    const buttons = {q:"mrSkip",r:"mrLoop"," ": "matchPlay", s: "matchAB", w: "matchBoth", e: "matchShuffle", f: "matchAccept", x: "matchRejectNext"};
     if (buttons[key]) {
       event.preventDefault();
       event.stopPropagation();
       $(buttons[key]).click();
     } else if (["a","d","arrowup","arrowdown"].includes(key) && !(event.target === position && key.startsWith("arrow"))) {
       event.preventDefault();
-      const index = candidates.indexOf(active) + (["a","arrowup"].includes(key) ? -1 : 1);
-      if (candidates[index]) {
-        choose(candidates[index].id);
-        list.children[index]?.focus();
-      }
+      step(["a","arrowup"].includes(key) ? -1 : 1);
     }
   });
   function setBusy(value) {
     saving = value;
+    if (value) notice("");
     list.inert = value;
+    search.disabled = value;
+    $("mrFilters").inert = value;
+    $("mrOffsets").inert = value;
+    $("mrSkip").disabled = value || !nextPending(visible,active?.id,pendingPair);
+    dialog.querySelector(".matchComparison").inert = value || !active;
     $("matchBatchForm").inert = value;
     $("closeMatchReview").disabled = value;
     $("matchUndo").disabled = value || !pendingEdits();
@@ -461,9 +650,9 @@ export function setupMatchReview(h) {
     resetBatchPreview();
   }
   async function decide(kind) {
-    if (!active || saving) return;
-    const candidate = active;
-    const oldIndex = candidates.indexOf(candidate);
+    if (saving || (!active && kind!=="undo")) return;
+    const candidate = active || {id:"",query:-1};
+    const oldIndex = visible.indexOf(candidate);
     const priorPending = new Set(available().map(c => c.id));
     request?.abort();
     stop();
@@ -474,17 +663,18 @@ export function setupMatchReview(h) {
       setBusy(false);
       if (dialog.open) {
         const byID = new Map(remaining.map(c => [c.id, c]));
-        const previousOrder = [...candidates.slice(oldIndex + 1), ...candidates.slice(0, oldIndex)];
+        const previousOrder = [...visible.slice(oldIndex + 1), ...visible.slice(0, oldIndex)];
         const restored = kind === "undo" && remaining.find(c => !priorPending.has(c.id));
-        const preferred = restored || remaining.find(c => c.query === candidate.query)
-          || previousOrder.map(c => byID.get(c.id)).find(Boolean) || remaining[0];
+        const order = previousOrder.map(c=>byID.get(c.id)).filter(Boolean);
+        const preferred = restored || order.find(c=>c.query===candidate.query) || order[0] || remaining[0];
+        if (restored) {filter="all";search.value="";}
         open(candidate.query, preferred?.id || candidate.id);
       }
     } catch (error) {
       setBusy(false);
-      choose(candidate.id);
+      if (active) choose(candidate.id);
       list.querySelector('[aria-current="true"]')?.focus();
-      status.textContent = error.message || String(error);
+      notice(error.message || String(error));
     } finally { setBusy(false); }
   }
   $("verifyReviewMatches").onclick = async () => {
@@ -498,9 +688,10 @@ export function setupMatchReview(h) {
       useDraft(result.view);
       setBusy(false);
       open();
-      h.message(result.added ? `Staged ${result.added} waveform placements` : "No pending matches passed automatic waveform verification");
+      $("matchBatchStatus").textContent = result.added ? "Staged "+result.added+" waveform placements" : "No pending matches passed automatic waveform verification";
+
     } catch (error) {
-      status.textContent = error.message || String(error);
+      notice(error.message || String(error));
     } finally {
       setBusy(false);
     }

@@ -1,0 +1,138 @@
+#matchReviewDialog {
+  --mr-blue: #83d6ea;
+  --mr-amber: #f0b575;
+  --mr-border: #333e49;
+  --mr-num: 12px Consolas, monospace;
+  width: 100vw; height: 100vh; max-width: none; max-height: none;
+  padding: 0; margin: 0; color: var(--text); background: #11161c; border: 0;
+}
+#matchReviewDialog[open] {display:grid;grid-template-rows:56px minmax(0,1fr) 64px}
+#matchReviewDialog [hidden] {display:none!important}
+#matchReviewDialog button {height:31px}
+#matchReviewDialog button[aria-pressed=true] {background:#20434d;border-color:#5094a4;color:#b1f1ff}
+#matchReviewDialog kbd {font:11px Consolas,monospace;color:#cadae8;border:1px solid #ffffff36;padding:1px 4px;border-radius:3px;margin-left:4px}
+#matchReviewDialog h3 {font-size:11px;text-transform:uppercase;letter-spacing:1.1px;margin:0;color:#aab8c7}
+.mrHead,.mrDecisions,.mrLine,.mrPager,.mrTransport,#mrFilters,.mrTabs,.mrRange {display:flex;align-items:center;gap:7px;min-width:0}
+.mrHead,.mrDecisions {background:#1c232b;padding:0 16px}
+.mrHead {border-bottom:1px solid var(--mr-border);gap:20px}
+#matchReviewTitle {font-size:17px;font-weight:600;letter-spacing:-.3px;margin:0}
+.mrProgress {display:grid;gap:5px;width:clamp(240px,26vw,420px)}
+#matchQueueCount,#matchDraftCount,#mrFound,.mrRange,#matchWindow,.matchMonitors output {font:var(--mr-num);color:#abbbcc}
+#matchProgress {height:4px;width:100%;accent-color:var(--mr-blue)}
+#matchDraftCount {margin-left:auto;color:#f1bf79}
+#closeMatchReview {min-width:145px;background:#224451;border-color:#457782}
+.matchDesk {display:grid;grid-template-columns:clamp(224px,21vw,370px) minmax(0,1fr) clamp(230px,21vw,372px);min-height:0}
+.matchQueue,.mrInspector {min-height:0;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#171e25;border-right:1px solid var(--mr-border)}
+.mrLine {justify-content:space-between}
+.mrQueueTop {display:grid;min-width:0;gap:10px;padding:14px 12px;border-bottom:1px solid var(--mr-border)}
+#mrSearch,#matchBatch input[type=number] {background:#0e151b;border:1px solid #3c4855;padding:7px 8px;border-radius:3px;width:100%;min-width:0;color:#e3edf8}
+#mrSearch::placeholder {color:#96a7b9}
+#mrFilters,.mrTabs {gap:3px}
+#mrFilters button,.mrTabs button,.mrPager button {flex:1;padding-inline:4px}
+#mrFilters button {height:26px;font-size:11px;background:transparent;border-color:transparent;color:#a6b5c5}
+#mrFilters button:hover {background:#29323d}
+#matchCandidates {overflow:auto;scrollbar-width:thin;padding:6px;min-height:0}
+#matchCandidates .matchCard {width:100%;height:auto;min-width:0;padding:10px 11px;margin-bottom:4px;display:grid;gap:4px;text-align:left;background:#1e2730;border-color:transparent;border-left:3px solid var(--flag);--flag:#86afc5}
+#matchCandidates .matchCard[data-evidence=corroboration_required] {--flag:#e8bc78}
+#matchCandidates .matchCard[data-evidence*=competing],#matchCandidates .matchCard[data-evidence*=ambiguous] {--flag:#c6a1e9}
+#matchCandidates .matchCard[data-evidence*=chronology] {--flag:#e597ca}
+#matchCandidates .matchCard[data-reviewed] {--flag:#8ed4ab;opacity:.67}
+#matchCandidates .matchCard[data-reviewed=rejected] {--flag:#ff998b}
+#matchCandidates .matchCard:is(:hover,[aria-current]) {background:#223844;opacity:1;border-color:#507183;border-left-color:var(--flag)}
+.matchCard > *,.matchMonitors figcaption :is(strong,small),#mrOffsets button > * {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.matchCard small,.matchCard span,#mrOffsets small {color:#a6b6c8}
+.matchCard small:first-child {color:var(--flag);font-size:11px}
+.matchCard small:last-child,#mrOffsets small {font:11px Consolas,monospace}
+.matchCard strong {font-size:13px;font-weight:600}
+.mrPager {padding:9px;border-top:1px solid var(--mr-border)}
+#mrEmpty {padding:16px;line-height:1.6;color:#adc2d5}
+.mrNoPair #matchCandidates,.mrNoPair #mrEvidence > * {display:none}
+.mrNoPair .matchComparison > * {visibility:hidden}
+.mrNoPair .matchComparison::after {position:absolute;inset:30% 12px auto;text-align:center;color:#90a2b3;content:"No candidate selected"}
+.matchComparison {position:relative;display:grid;padding:12px;gap:10px;min-height:0;min-width:0;
+ grid-template-rows:minmax(135px,1fr) auto clamp(108px,23vh,320px) auto auto 18px;overflow:auto}
+.matchMonitors {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-height:0}
+.laneA {--lane:var(--mr-blue)}
+.laneB {--lane:var(--mr-amber)}
+.matchMonitors figure {margin:0;min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#1b222a;border:1px solid var(--mr-border);border-radius:3px;overflow:hidden}
+.matchMonitors figure:has([aria-pressed=true]) {border-color:var(--lane)}
+.matchMonitors figcaption {display:grid;grid-template-columns:31px minmax(0,1fr);align-items:center;padding:9px;gap:10px}
+#matchReviewDialog .matchMonitors button {padding:0;font:600 16px Consolas,monospace;color:var(--lane)}
+#matchReviewDialog .matchMonitors button[aria-pressed=true] {background:var(--lane);color:#111820;border-color:var(--lane)}
+.matchMonitors figcaption strong {font-size:13px}
+.matchMonitors figcaption small {font:11px Consolas,monospace;color:#9daec0;margin-top:3px}
+.matchMonitors .mrLine {font:11px Consolas,monospace;color:var(--lane);padding:6px 10px}
+.mrPicture {min-height:0;position:relative;background:#090e13}
+.mrPicture video {position:absolute;width:100%;height:100%;object-fit:contain}
+.mrPicture span {position:absolute;inset:0;display:grid;place-items:center;color:#96a9b9;pointer-events:none}
+.mrWindow {justify-content:flex-start}
+.mrWindow label {white-space:nowrap;color:#9daec0}
+#matchWindow {margin-left:auto;white-space:nowrap}
+.matchTimeline {display:grid;grid-template:repeat(2,1fr)/34px minmax(0,1fr);border:1px solid var(--mr-border);border-radius:3px;overflow:hidden;min-height:0}
+.matchTimeline .laneA,.matchTimeline .laneB {grid-column:1;display:grid;place-items:center;background:#202832;color:var(--lane);font:600 14px Consolas,monospace}
+.matchTimeline .laneB {border-top:1px solid var(--mr-border)}
+#matchPlot {grid-column:2;grid-row:1/3;min-height:0;position:relative;overflow:hidden}
+#matchWaveforms {display:block;width:100%;height:100%;cursor:crosshair}
+#matchPlot::after {content:"";position:absolute;top:0;bottom:0;left:var(--match-playhead,0%);border-left:1px solid #e6f5ff;pointer-events:none}
+.mrRange {justify-content:space-between}
+#matchPosition {min-width:0;flex:1;accent-color:#7ab1c9}
+.mrTransport {justify-content:center;gap:5px}
+#matchPlay {min-width:110px}
+#matchReviewStatus {color:#a1b6ca;font:var(--mr-num);overflow:auto;text-align:center;user-select:text}
+.mrInspector {border-left:1px solid var(--mr-border);border-right:0;grid-template-rows:auto minmax(0,1fr)}
+.mrTabs {padding:10px;border-bottom:1px solid var(--mr-border)}
+#mrEvidence,#matchBatch {overflow:auto;padding:17px 14px;min-height:0;scrollbar-width:thin;line-height:1.5}
+#mrEvidence #mrReason {font-size:15px;letter-spacing:0;text-transform:none;color:#ebc48b}
+#mrMetrics {display:grid;grid-template-columns:1fr auto;gap:7px 4px;margin:12px 0 16px;color:#a8b8c6}
+#mrMetrics dd {margin:0;text-align:right;font:var(--mr-num);color:#dae6f3;align-self:center}
+#matchTimingReason,#mrAlternatives,#matchBatch h3:not(:first-child) {border-top:1px solid var(--mr-border);padding-top:16px;margin-top:16px}
+#matchTimingChecks {padding-left:15px}
+#matchTimingChecks li {margin-bottom:8px}
+#matchTimingAdvice,#matchBatch p {color:#9eafbf}
+#mrOffsets {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-top:12px}
+#mrOffsets button {display:grid;gap:3px;text-align:left;height:auto;padding:9px}
+#matchBatchForm {display:grid;gap:10px}
+#matchBatchCandidates {padding-left:17px;overflow-wrap:anywhere}
+#matchBatchStatus {color:var(--mr-blue)}
+.mrDecisions {border-top:1px solid var(--mr-border)}
+#mrEffect {flex:1;padding:0 12px;line-height:1.4;color:#c3d1de}
+#matchReviewDialog .matchActionInfo {padding:3px;border:0;background:transparent;color:#9db1c4}
+#matchRejectNext {color:#ffb1a2;border-color:#754a48;background:#392729}
+#matchAccept {background:#205941;border-color:#388360;color:#c1f5d9;min-width:166px}
+#matchAccept:hover:enabled {background:#2c7556}
+#matchRejectNext:hover:enabled {background:#603537}
+@media (max-width:1190px) {
+  .matchComparison {padding:7px;gap:7px}
+  .mrWindow button,.mrTransport button {padding-inline:6px}
+  .mrWindow label {font-size:0}
+  .mrWindow select {font-size:12px}
+  #matchWindow {font-size:10px}
+  #mrMetrics {font-size:11px}
+  #mrMetrics dd {font-size:11px}
+  #mrFilters button {padding-inline:2px}
+  .mrHead,.mrDecisions {padding-inline:9px}
+  .mrQueueTop {padding:10px 7px}
+}
+@media (max-height:730px) {
+  #matchReviewDialog[open] {grid-template-rows:45px minmax(0,1fr) 56px}
+  .matchComparison {gap:6px;padding:7px}
+  .matchMonitors figcaption {padding:5px}
+}
+.matchDesk > aside {width:auto;overflow:hidden}
+#mrNotice {position:absolute;bottom:67px;max-width:90%;justify-self:center;z-index:5;background:#462f27;color:#ffd2b2;border:1px solid #885e48;border-radius:4px;padding:8px 14px;user-select:text}
+#matchReviewDialog .mrWindow button {padding-inline:7px}
+#matchReviewDialog .mrWindow button[aria-pressed=true] {border-color:#57b8c5}
+#matchReviewDialog .mrTransport button::before {vertical-align:-2px;display:inline-block;margin-right:6px;content:"";width:12px;height:12px;background:currentColor}
+#matchPlay::before {clip-path:polygon(15% 0,100% 50%,15% 100%)}
+#matchPlay[data-playing=true]::before {clip-path:polygon(0 0,35% 0,35% 100%,65% 100%,65% 0,100% 0,100% 100%,0 100%)}
+#matchReviewDialog #matchStop::before {width:9px;height:9px;vertical-align:0}
+#matchReviewDialog .mrTransport button:nth-child(n+3)::before {display:none}
+@media (max-width:1150px) {
+  #matchReviewDialog .mrWindow {gap:4px}
+  #matchReviewDialog .mrWindow button {font-size:11px;padding-inline:5px}
+  .mrTransport {gap:4px}
+  #mrMetrics dd {font-size:10px}
+}
+.mrAudioOnly .matchComparison {grid-template-rows:auto auto minmax(130px,1fr) auto auto 18px}
+.mrAudioOnly .matchMonitors figure {grid-template-rows:auto auto}
+.mrAudioOnly .mrPicture {display:none}

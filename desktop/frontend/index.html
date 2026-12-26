@@ -6,6 +6,7 @@
     <title>OpenSync</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="workflow.css" />
+    <link rel="stylesheet" href="match-review.css" />
     <link rel="icon" href="brand/mark.svg" type="image/svg+xml" />
   </head>
   <body>
@@ -140,47 +141,88 @@
       </section>
 
 
-        <dialog id="matchReviewDialog" aria-labelledby="matchReviewTitle">
-      <div class="matchReviewHeader"><h2 id="matchReviewTitle">Match Review</h2><span id="matchQueueCount"></span><span id="matchDraftCount" role="status"></span><button id="closeMatchReview">Return to timeline</button></div>
+    <dialog id="matchReviewDialog" aria-labelledby="matchReviewTitle">
+      <div class="mrHead">
+        <h2 id="matchReviewTitle">Match Review</h2>
+        <div class="mrProgress"><span id="matchQueueCount"></span><progress id="matchProgress" max="1" value="0" aria-label="Decided review pairs"></progress></div>
+        <span id="matchDraftCount" role="status"></span>
+        <button id="closeMatchReview">Return to timeline</button>
+      </div>
       <div class="matchDesk">
-      <aside class="matchQueue"><h3>Candidate queue <kbd>A D</kbd></h3><div id="matchCandidates" aria-label="Candidate queue"></div></aside>
-      <section class="matchComparison" aria-label="Pair comparison">
-      <div class="matchMonitors">
-        <figure><figcaption id="matchMetaA"></figcaption><video id="matchVideoA" muted playsinline></video><span id="matchVideoStateA"></span></figure>
-        <figure><figcaption id="matchMetaB"></figcaption><video id="matchVideoB" muted playsinline></video><span id="matchVideoStateB"></span></figure>
-      </div>
-      <div class="matchTimeline">
-        <div id="matchReference"></div>
-        <div id="matchQuery"></div>
-        <div id="matchPlot"><canvas id="matchWaveforms" width="1000" height="160" aria-label="Aligned reference and candidate audio waveforms"></canvas></div>
-      </div>
-      <section id="matchTimingReason" aria-labelledby="matchTimingTitle" hidden>
-        <h3 id="matchTimingTitle">Why manual review?</h3>
-        <ul id="matchTimingChecks"></ul>
-        <p id="matchTimingAdvice"></p>
-      </section>
-      <label>Audition position <input id="matchPosition" type="range" min="0" max="0" step="any"></label>
-      <div class="matchAuditionOptions">
-        <label>Window length
-          <select id="matchDuration" aria-label="Audition window length">
+        <aside class="matchQueue" aria-label="Review queue">
+          <div class="mrQueueTop">
+            <div class="mrLine"><h3>Candidate pairs</h3><span id="mrFound"></span></div>
+            <input id="mrSearch" title="Press / or Ctrl+F to search. Press Enter to return to the pair." type="search" autocomplete="off" placeholder="Find either file or reason" aria-label="Search matches" />
+            <nav id="mrFilters" aria-label="Filter pairs">
+              <button data-filter="all">All</button><button data-filter="pending">Pending</button><button data-filter="done">Decided</button><button data-filter="audit">Audit</button>
+            </nav>
+          </div>
+          <div id="matchCandidates" aria-label="Candidate queue"></div>
+          <p id="mrEmpty" hidden>No matches in this view. Change the filter or search.</p>
+          <div class="mrPager">
+            <button id="mrPrev" title="Previous visible pair">← Previous <kbd>A</kbd></button>
+            <button id="mrNext" title="Next visible pair">Next <kbd>D</kbd> →</button>
+          </div>
+        </aside>
+        <section class="matchComparison" aria-label="Pair comparison">
+          <div class="matchMonitors">
+            <figure class="laneA">
+              <figcaption><button id="mrSoloA" title="Listen to Reference only">A</button>
+              <div><strong id="matchMetaA"></strong><small id="mrSpecA"></small></div></figcaption>
+              <div class="mrPicture"><video id="matchVideoA" muted playsinline></video><span id="matchVideoStateA"></span></div>
+              <div class="mrLine"><span>Reference</span><output id="mrClockA"></output></div>
+            </figure>
+            <figure class="laneB">
+              <figcaption><button id="mrSoloB" title="Listen to Candidate only">B</button>
+              <div><strong id="matchMetaB"></strong><small id="mrSpecB"></small></div></figcaption>
+              <div class="mrPicture"><video id="matchVideoB" muted playsinline></video><span id="matchVideoStateB"></span></div>
+              <div class="mrLine"><span>Candidate</span><output id="mrClockB"></output></div>
+            </figure>
+          </div>
+          <div class="mrLine mrWindow">
+            <label>Window <select id="matchDuration" aria-label="Audition window length">
             <option value="1">1 s</option><option value="2">2 s</option><option value="4" selected>4 s</option>
             <option value="8">8 s</option><option value="12">12 s</option>
-          </select>
-        </label>
-        <button id="matchShuffle" title="Jump to an unused section of the overlap">Shuffle section <kbd>E</kbd></button>
-        <output id="matchWindow"></output>
-      </div>
-      <div class="matchReviewHeader">
-        <button id="matchPlay">Play window <kbd>Space</kbd></button><button id="matchStop">Stop</button>
-        <button id="matchAB" aria-label="Switch between reference and candidate audio">Audio A <kbd>S</kbd></button>
-        <button id="matchBoth" aria-pressed="false">Mix A + B <kbd>W</kbd></button>
-        <button id="verifyReviewMatches" type="button">Verify matches with waveform</button>
-        <span id="matchReviewStatus" role="status"></span>
-      </div>
-      <details id="matchBatch">
-        <summary>Batch confirm</summary>
-        <p>Preview corroboration candidates with a placed reference, a single pending offset, and a passing independent audit. A saved constant timing fit is required to apply a placement.</p>
-        <form id="matchBatchForm">
+          </select></label>
+            <button id="matchShuffle" title="Try an unvisited section in the shared audio">Shuffle <kbd>E</kbd></button>
+            <output id="matchWindow"></output>
+            <button id="mrLevels" aria-pressed="false" title="Reduce the louder side for audition only">Match levels</button>
+            <button id="mrScale" aria-pressed="false" title="Scale each waveform to its own peak. Playback volume stays unchanged.">Fit waves</button>
+          </div>
+          <div class="matchTimeline">
+            <div id="matchReference" class="laneA"></div>
+            <div id="matchQuery" class="laneB"></div>
+            <div id="matchPlot"><canvas id="matchWaveforms" width="1000" height="160" title="Click to seek within this window" aria-label="Aligned reference and candidate audio waveforms"></canvas></div>
+          </div>
+          <div class="mrRange"><span id="mrFrom"></span><input aria-label="Window start within candidate overlap" id="matchPosition" type="range" min="0" max="0" step="any"><span id="mrTo"></span></div>
+          <div class="mrTransport">
+            <button id="matchPlay">Play <kbd>Space</kbd></button>
+            <button id="matchStop" title="Stop and rewind this section">Stop</button>
+            <button id="mrLoop" aria-pressed="false" title="Repeat the selected audio window">Loop <kbd>R</kbd></button>
+            <button id="matchAB" aria-label="Switch between reference and candidate audio">Audio A <kbd>S</kbd></button>
+            <button id="matchBoth" aria-pressed="false">Mix <kbd>W</kbd></button>
+          </div>
+          <div id="matchReviewStatus" role="status"></div>
+        </section>
+        <aside class="mrInspector" aria-label="Match inspection">
+          <nav class="mrTabs"><button id="mrEvidenceTab" aria-pressed="true">Evidence</button><button id="mrBatchTab" aria-pressed="false">Batch tools</button></nav>
+          <div id="mrEvidence">
+            <h3 id="mrReason"></h3>
+            <dl id="mrMetrics"></dl>
+            <section id="matchTimingReason">
+              <h3>Why this pair?</h3>
+              <ul id="matchTimingChecks"></ul>
+              <p id="matchTimingAdvice"></p>
+            </section>
+            <section id="mrAlternatives"><h3>Other positions for this clip</h3><div id="mrOffsets"></div></section>
+          </div>
+          <section id="matchBatch" hidden>
+            <h3>Waveform verification</h3>
+            <p>Check eligible pending pairs against source audio. Passing placements enter the draft.</p>
+            <button id="verifyReviewMatches" type="button">Verify waveforms</button>
+            <h3>Batch confirm</h3>
+            <p>Only single offsets with a placed reference and passing independent audit qualify. Placement also requires a saved constant fit.</p>
+            <form id="matchBatchForm">
           <label>Minimum audit windows <input id="matchBatchWindows" type="number" min="2" max="1000" value="2" required /></label>
           <label>Maximum audit residual (ms) <input id="matchBatchResidual" type="number" min="0.1" max="50" step="0.1" value="25" required /></label>
           <label><input id="matchBatchPlace" type="checkbox" /> Apply eligible timeline placements</label>
@@ -189,13 +231,17 @@
         </form>
         <p id="matchBatchStatus" role="status"></p>
         <ul id="matchBatchCandidates" hidden></ul>
-      </details>
-      <div class="dialogActions">
-        <button id="matchUndo" title="Undo the latest unsaved decision or batch">Undo draft edit <kbd>Ctrl+Z</kbd></button>
+      <p>Both tools use the full queue, including pairs hidden by your filter. Undo reverses the latest batch.</p>
+          </section>
+        </aside>
+      </div>
+      <div id="mrNotice" role="alert" hidden></div>
+      <div class="mrDecisions">
+        <button id="matchUndo" title="Undo the latest unsaved decision or batch">Undo <kbd>Ctrl+Z</kbd></button>
+        <div id="mrEffect"></div>
+        <button id="mrSkip" title="Move to the next pending pair without recording a decision">Skip <kbd>Q</kbd></button>
         <button id="matchRejectNext">Reject &amp; next <kbd>X</kbd></button>
         <button id="matchAccept" class="primary">Accept placement</button>
-      </div>
-      </section>
       </div>
     </dialog>
     <dialog id="attentionDialog" aria-labelledby="attentionTitle">

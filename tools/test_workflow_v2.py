@@ -19,6 +19,66 @@ window.go={main:{App:{
 }}};
 """
 
+
+def review_checks(page, snap):
+    page.set_viewport_size({"width":1000,"height":640})
+    page.route("**/media/review-audio**",lambda r:r.fulfill(body=bytes(4*48000*2*4),content_type="application/octet-stream"))
+    page.evaluate("""() => {
+      const clips=["Master.wav","Guest.wav","Alternative.wav"].map((name,i)=>({
+        index:i,id:"clip"+i,track:i,name,duration:90,start:0,end:90,rate:1,
+        status:"supported",state:"supported",metadata:{},mapping:[[0,0],[90,90]]}));
+      draft={path:"review.opensync",name:"Review",generation:13,duration:90,fps:25,
+        tracks:clips.map((c,i)=>({name:c.name,id:c.id,kind:"audio",clips:[i]})), clips,graph:{},
+        manualCandidates:[
+          {id:"one",shift:4,reference:0,query:1,status:"corroboration_required",canAccept:false,
+           timingAudit:{passes:true,supported_windows:4,maximum_residual_seconds:.006}},
+          {id:"two",shift:9,reference:2,query:1,status:"competing_event_reference_coverage",canAccept:true},
+          {id:"three",shift:-1,reference:0,query:2,auditOnly:true}]};
+      window.saves=0;
+      const decisions={};
+      go.main.App.StageMatchReview=async (kind,id)=>{
+        if(kind==="undo") delete decisions[Object.keys(decisions).pop()];
+        else decisions[id]=kind==="accept_candidate"?"confirmed":"rejected";
+        return {candidates:draft.manualCandidates.filter(c=>!decisions[c.id]),decisions:{...decisions},pending:Object.keys(decisions).length};
+      };
+      go.main.App.SaveMatchReview=async()=>{if(!saves++)throw Error("Disk full");return null};
+    }""")
+    page.wait_for_function("opensyncTest.state.generation===13")
+    page.click("#openMatchReview")
+    page.wait_for_selector("#matchPlay:enabled")
+    assert "6.0 ms" in page.inner_text("#mrMetrics")
+    assert "Confirm" in page.inner_text("#matchAccept")
+    snap("match-small")
+    assert page.evaluate("""() => ["#matchReviewDialog",".matchComparison",".mrTransport"].every(s=>{
+      const e=document.querySelector(s);return e.scrollWidth<=e.clientWidth+1 && e.getBoundingClientRect().bottom<=innerHeight})""")
+    page.fill("#mrSearch","fx")
+    assert page.is_disabled("#matchAccept")
+    page.fill("#mrSearch","guest master")
+    assert page.locator("[data-candidate]").count()==1
+    page.locator("#matchPosition").evaluate("e=>{ e.value='12';e.dispatchEvent(new Event('change')) }")
+    page.click("#mrOffsets button")
+    assert page.input_value("#matchPosition")=="12"
+    assert "Place" in page.inner_text("#matchAccept")
+    page.click("[data-filter=audit]")
+    assert page.is_disabled("#matchAccept") and page.is_disabled("#matchRejectNext")
+    page.click("[data-filter=pending]")
+    page.click("[data-candidate=one]")
+    page.wait_for_selector("#matchPlay:enabled")
+    for key in ["r","s","w","Space","Space","f"]:
+        page.keyboard.press(key)
+    page.wait_for_selector("[data-candidate=two][aria-current=true]")
+    page.keyboard.press("x")
+    page.wait_for_selector("#matchReviewDialog.mrNoPair")
+    page.keyboard.press("Control+z")
+    page.wait_for_selector("[data-candidate=two][aria-current=true]")
+    assert page.evaluate("saves===0")
+    page.click("#closeMatchReview")
+    page.wait_for_selector("#mrNotice")
+    assert "Disk full" in page.inner_text("#mrNotice") and page.is_enabled("#matchUndo")
+    page.click("#closeMatchReview")
+    page.wait_for_selector("#matchReviewDialog",state="hidden")
+    assert page.evaluate("saves===2")
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome",headless=True)
     page = browser.new_page(viewport={"width":1440,"height":900})
@@ -115,6 +175,7 @@ with sync_playwright() as pw:
         }""")
         page.wait_for_selector("[data-step=review][aria-current]")
         assert page.is_hidden("#liveBadge")
+        review_checks(page, snap)
         assert not errors,errors
         print("PASS",out)
     except Exception:

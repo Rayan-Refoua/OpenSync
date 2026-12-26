@@ -15,6 +15,18 @@ FFmpeg/FFprobe remain external media tools.
 - **Export** writes Premiere XML or OTIO. XML settings control unmatched media, provisional placements, track layout and audio drift. Review the unmatched policy before sending an edit out.
 - **Workstation** groups playback, monitor, background jobs, keyboard and maintenance. Search within each settings window or select Modified only to inspect deviations from defaults. Orange values have individual reset buttons.
 
+### Match Review
+
+Open Match Review from Review or inspect a candidate from the timeline. Search either filename, reason or offset. Pending shows actionable pairs, Decided includes your draft, and Audit contains read-only chronology-guided acoustic matches.
+
+Compare reference A with candidate B. The offset is A source time minus B source time. Select another location in Evidence to keep the same moment of B whenever it fits both overlaps. Check several distinct sounds across the overlap. Fit waves scales each waveform visually. Match levels temporarily reduces the louder recording by up to 18 dB for listening. Neither control alters source media or synchronization.
+
+- **Space** plays or pauses. **S** switches A/B, **W** mixes both and **R** loops. Click a waveform to seek. **E** samples another window.
+- **A / D** move between rows. **Q** skips to another pending pair. **/** focuses search.
+- **F** performs the displayed action. Confirm records human agreement without moving the clip. Place applies a position relative to A. Place in group leaves the global time unknown.
+- **X** rejects this offset and advances. **Ctrl+Z** undoes a draft change. Batch tools apply to the pending project queue, regardless of search.
+- **Save & return** writes all drafts as one project revision. A failed save keeps the draft open. Use Solution history to revisit saved revisions.
+
 ### Live timeline
 
 The Live timeline switch in Sources, Synchronize and Guided setup defaults to on. Set it before starting a job. While the engine works, pending recordings and draft matches use the timeline. The linked count includes separate groups. Positions may change as timing and conflicting evidence are checked. Intermediate matches are coalesced approximately once per second during verification and timing analysis. Short jobs may finish between refreshes. Runs carrying manual corrections wait for the filtered graph before displaying matches.
