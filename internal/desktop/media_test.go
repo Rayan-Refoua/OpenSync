@@ -158,3 +158,41 @@ func TestAuditionPreservesFractionalPlacementAndGaps(t *testing.T) {
 		}
 	}
 }
+
+func TestAlternateAudition(t *testing.T) {
+	if os.Getenv("OPENSYNC_INTEGRATION") != "1" {
+		t.Skip("FFmpeg integration")
+	}
+	path := filepath.Join(t.TempDir(), "split.wav")
+	ctx := context.Background()
+	cmd, err := command(ctx, "-v", "error", "-f", "lavfi", "-i", "aevalsrc=0|0.5*sin(2*PI*440*t):s=16000:d=1", "-c:a", "pcm_s16le", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, e := cmd.CombinedOutput(); e != nil {
+		t.Fatal(e, string(b))
+	}
+	clip := Clip{Source: path}
+	keys := map[string]bool{}
+	for ch := 0; ch <= 2; ch++ {
+		clip.Metadata.RecoveryInput = &autosync.RecoveryInput{Channel: ch}
+		key, err := sourcePeakKey(clip)
+		if err != nil || keys[key] {
+			t.Fatal("waveform key collision", err)
+		}
+		keys[key] = true
+		var peak float64
+		err = decodeAudio(ctx, clip, 0, .5, 16000, nil, func(data []byte) error {
+			for i := 0; i+7 < len(data); i += 8 {
+				if ch > 0 && sample(data[i:]) != sample(data[i+4:]) {
+					t.Fatal("channel not isolated")
+				}
+				peak = math.Max(peak, math.Abs(float64(sample(data[i+4:]))))
+			}
+			return nil
+		})
+		if err != nil || (peak > .1) != (ch != 1) {
+			t.Fatalf("channel %d peak %f: %v", ch, peak, err)
+		}
+	}
+}

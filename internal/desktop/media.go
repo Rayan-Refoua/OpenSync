@@ -193,7 +193,12 @@ func decodeAudio(ctx context.Context, clip Clip, start, duration float64, rate i
 	// requested source-time grid instead of sliding it to the first sample.
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", "-ss", strconv.FormatFloat(start, 'f', 9, 64)}
 	args = append(args, inputOptions...)
-	args = append(args, "-i", clip.Source, "-t", strconv.FormatFloat(duration, 'f', 9, 64), "-map", fmt.Sprintf("0:a:%d", clip.Metadata.AnalysisStream), "-vn", "-ac", "2", "-af", fmt.Sprintf("aresample=%d:async=0:first_pts=0", rate), "-ar", strconv.Itoa(rate), "-f", "f32le", "pipe:1")
+	input := clip.Metadata.AuditionInput()
+	filter := fmt.Sprintf("aresample=%d:async=0:first_pts=0", rate)
+	if input.Channel > 0 {
+		filter = fmt.Sprintf("pan=stereo|c0=c%d|c1=c%d,", input.Channel-1, input.Channel-1) + filter
+	}
+	args = append(args, "-i", clip.Source, "-t", strconv.FormatFloat(duration, 'f', 9, 64), "-map", fmt.Sprintf("0:a:%d", input.Stream), "-vn", "-ac", "2", "-af", filter, "-ar", strconv.Itoa(rate), "-f", "f32le", "pipe:1")
 	cmd, err := command(ctx, args...)
 	if err != nil {
 		return err

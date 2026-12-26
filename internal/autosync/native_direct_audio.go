@@ -174,13 +174,21 @@ func checkSource(r MediaRecord) error {
 
 // Direct AVIO skips video-only spans in indexed containers. Restrict the
 // seek-heavy path to confirmed SSDs, where the source is opened locally.
-func analysisAudioArgs(ctx context.Context, r MediaRecord) []string {
+func analysisMediaArgs(ctx context.Context, r MediaRecord) []string {
 	source := r.Source
 	args := []string{"-nostdin", "-v", "error", "-threads", "1"}
 	if analysisSettings(ctx).ReadMode != "buffered" {
 		args = append(args, storageio.DirectMediaArgs(source)...)
 	}
-	return append(args, "-i", source, "-map", r.analysisMap(), "-vn", "-ac", "1", "-ar", "16000")
+	return append(args, "-i", source, "-map", r.analysisMap(), "-vn")
+}
+
+func analysisAudioArgs(ctx context.Context, r MediaRecord) []string {
+	args := append(analysisMediaArgs(ctx, r), "-ac", "1", "-ar", "16000")
+	if r.trialChannel > 0 {
+		args = append(args, "-af", fmt.Sprintf("pan=mono|c0=c%d", r.trialChannel-1))
+	}
+	return args
 }
 
 func decodedStream(ctx context.Context, r MediaRecord, first, count int64, consume func(io.Reader) error) error {

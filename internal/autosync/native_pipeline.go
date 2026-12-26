@@ -351,6 +351,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	discovery := filepath.Join(out, "discovery.json")
 	var pairs []NativePair
 	var fingerprintCount int
+	var primaryHashes [][]Fingerprint
 	discoveryReused := false
 	if data, err := workspaceRead(ctx, discovery); err == nil {
 		var report struct{ Pairs []NativePair }
@@ -366,6 +367,16 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 		hashes, metrics, err := NativeFingerprintIndex(ctx, records, out, false)
 		if err != nil {
 			return err
+		}
+		// Retain the compact hashes only for projects that may need a retry.
+		// The larger postings map is rebuilt lazily only for unresolved media.
+		if o.Analysis.Recovery != "off" && o.Stage == "all" && len(records) > 1 {
+			for _, r := range records {
+				if len(retryInputs(r)) > 0 {
+					primaryHashes = hashes
+					break
+				}
+			}
 		}
 		for _, recordingHashes := range hashes {
 			fingerprintCount += len(recordingHashes)
@@ -432,6 +443,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 		return profile()
 	}
 	analyzer = NewNativeAnalyzer(records)
+	analyzer.primaryHashes = primaryHashes
 	analyzer.ctx = ctx
 	progress.monitor(func() string {
 		s := ""
@@ -692,6 +704,37 @@ func nativeFinish(records []MediaRecord, edges []*PairEvidence, profiles []Nativ
 	layout, graph, err := nativeSolve(records, edges, preferred...)
 	if err != nil {
 		return err
+	}
+	if len(analyzers) > 0 && o.Analysis.Recovery != "off" {
+		a := analyzers[0]
+		found, err := a.retryUnresolved(layout, profiles, distributed, blocked, rejected, predictions, o)
+		if err != nil {
+			return err
+		}
+		if len(found) > 0 {
+			extra := make([]NativeProfilePair, 0, len(found))
+			for _, hit := range found {
+				extra = append(extra, hit.pair)
+			}
+			next, report := selectNativeEdges(records, edges, extra, o.Analysis.Verification)
+			if preservesEdges(edges, next) && len(next) > len(edges) {
+				layout, graph, err = nativeSolve(records, next, preferred...)
+				if err != nil {
+					return err
+				}
+				edges = next
+				decisions = append(decisions, report...)
+				for _, hit := range found {
+					for _, e := range edges {
+						if e.Profile == hit.pair.Profiles[0] {
+							records[e.Query].RecoveryInput = hit.input
+							profiles = append(profiles, hit.pair)
+							e.Provenance = hit.pair.Profiles[0].Prior.Method
+						}
+					}
+				}
+			}
+		}
 	}
 	graph["event_decisions"] = decisions
 	if len(preferred) > 0 {

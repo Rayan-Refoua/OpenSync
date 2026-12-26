@@ -15,6 +15,9 @@ import (
 )
 
 type MediaRecord struct {
+	// RecoveryInput is independent of the primary analysis cache and export mapping.
+	RecoveryInput    *RecoveryInput `json:"recovery_input,omitempty"`
+	trialChannel     int
 	AnalysisStream   int               `json:"analysis_stream,omitempty"`
 	ID               string            `json:"id"`
 	Name             string            `json:"name"`

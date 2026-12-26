@@ -140,7 +140,12 @@ func sourcePeakKey(c Clip) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return peakIdentity(c.Source, st.Size(), st.ModTime().UnixNano(), c.Metadata.AnalysisStream)
+	input := c.Metadata.AuditionInput()
+	key, err := peakIdentity(c.Source, st.Size(), st.ModTime().UnixNano(), input.Stream)
+	if err == nil && input.Channel > 0 {
+		key += "\x00channel:" + strconv.Itoa(input.Channel)
+	}
+	return key, err
 }
 
 func peakIdentity(source string, bytes, mtime int64, stream int) (string, error) {

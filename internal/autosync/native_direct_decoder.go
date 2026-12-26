@@ -148,7 +148,7 @@ func libraryPCMEnabled() bool {
 // A nil reader keeps the executable fallback available before any PCM is used.
 func tryLibraryPCM(ctx context.Context, r MediaRecord) (io.ReadCloser, error) {
 	source := r.Source
-	if r.AnalysisStream != 0 || !libraryPCMEnabled() {
+	if r.trialChannel != 0 || r.AnalysisStream != 0 || !libraryPCMEnabled() {
 		return nil, nil
 	}
 	release, err := storageio.Acquire(ctx, source)

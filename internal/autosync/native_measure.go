@@ -43,6 +43,8 @@ type PhaseEvidence struct {
 	Distinct   bool    `json:"distinct"`
 }
 type NativeAnalyzer struct {
+	primaryHashes                [][]Fingerprint
+	trial                        *inputTrial
 	ctx                          context.Context
 	records                      []MediaRecord
 	readers                      []*audio.Reader
@@ -92,6 +94,17 @@ func pcmWindowFrames(start, length float64, total int64) (first, count int64) {
 func (a *NativeAnalyzer) read(record int, start, length float64) ([]float32, error) {
 	if err := a.ctx.Err(); err != nil {
 		return nil, err
+	}
+	if t := a.trial; t != nil && record == t.index {
+		samples, err := t.read(a.ctx, start, length)
+		if err != nil {
+			return nil, err
+		}
+		values := make([]float32, len(samples))
+		for i, v := range samples {
+			values[i] = float32(v) / 32768
+		}
+		return values, nil
 	}
 	if w := memoryWorkspace(a.ctx); w != nil {
 		r := a.records[record]

@@ -661,19 +661,21 @@ func landmarkCandidates(choices []landmarkVote) []NativeCandidate {
 	return candidates
 }
 
-func NativeDiscover(ctx context.Context, records []MediaRecord, hashes [][]Fingerprint) ([]NativePair, error) {
-	type posting struct {
-		record int
-		time   int64
-	}
-	postings := map[int64][]posting{}
+type landmarkPosting struct {
+	record int
+	time   int64
+}
+type landmarkIndex map[int64][]landmarkPosting
+
+func indexLandmarks(hashes [][]Fingerprint) landmarkIndex {
+	postings := landmarkIndex{}
 	overfull := map[int64]bool{}
 	for i, list := range hashes {
 		for _, h := range list {
 			if overfull[h[0]] {
 				continue
 			}
-			p := append(postings[h[0]], posting{i, h[1]})
+			p := append(postings[h[0]], landmarkPosting{i, h[1]})
 			if len(p) > 150 {
 				delete(postings, h[0])
 				overfull[h[0]] = true
@@ -682,6 +684,45 @@ func NativeDiscover(ctx context.Context, records []MediaRecord, hashes [][]Finge
 			}
 		}
 	}
+	return postings
+}
+func (postings landmarkIndex) search(records []MediaRecord, q int, query []Fingerprint, retry bool) []NativePair {
+	var pairs []NativePair
+	type key struct {
+		ref    int
+		bucket int64
+	}
+	votes := map[key]int{}
+	for _, h := range query {
+		for _, p := range postings[h[0]] {
+			if p.record == q || (!retry && (records[p.record].Duration < records[q].Duration || (records[p.record].Duration == records[q].Duration && p.record <= q))) {
+				continue
+			}
+			k := key{p.record, roundFrame(float64(p.time-h[1]) / 16)}
+			votes[k]++
+		}
+	}
+	byRef := map[int][]landmarkVote{}
+	for k, count := range votes {
+		sum := count + votes[key{k.ref, k.bucket - 1}] + votes[key{k.ref, k.bucket + 1}]
+		if sum >= 6 {
+			byRef[k.ref] = append(byRef[k.ref], landmarkVote{sum, k.bucket})
+		}
+	}
+	refs := make([]int, 0, len(byRef))
+	for r := range byRef {
+		refs = append(refs, r)
+	}
+	sort.Ints(refs)
+	for _, r := range refs {
+		pairs = append(pairs, NativePair{
+			Reference: r, Query: q, Candidates: landmarkCandidates(byRef[r]),
+		})
+	}
+	return pairs
+}
+func NativeDiscover(ctx context.Context, records []MediaRecord, hashes [][]Fingerprint) ([]NativePair, error) {
+	postings := indexLandmarks(hashes)
 	results := make([][]NativePair, len(records))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -693,37 +734,7 @@ func NativeDiscover(ctx context.Context, records []MediaRecord, hashes [][]Finge
 				if ctx.Err() != nil {
 					continue
 				}
-				type key struct {
-					ref    int
-					bucket int64
-				}
-				votes := map[key]int{}
-				for _, h := range hashes[q] {
-					for _, p := range postings[h[0]] {
-						if records[p.record].Duration < records[q].Duration || (records[p.record].Duration == records[q].Duration && p.record <= q) {
-							continue
-						}
-						k := key{p.record, roundFrame(float64(p.time-h[1]) / 16)}
-						votes[k]++
-					}
-				}
-				byRef := map[int][]landmarkVote{}
-				for k, count := range votes {
-					sum := count + votes[key{k.ref, k.bucket - 1}] + votes[key{k.ref, k.bucket + 1}]
-					if sum >= 6 {
-						byRef[k.ref] = append(byRef[k.ref], landmarkVote{sum, k.bucket})
-					}
-				}
-				refs := make([]int, 0, len(byRef))
-				for r := range byRef {
-					refs = append(refs, r)
-				}
-				sort.Ints(refs)
-				for _, r := range refs {
-					results[q] = append(results[q], NativePair{
-						Reference: r, Query: q, Candidates: landmarkCandidates(byRef[r]),
-					})
-				}
+				results[q] = postings.search(records, q, hashes[q], false)
 			}
 		}()
 	}
