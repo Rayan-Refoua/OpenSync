@@ -1,0 +1,130 @@
+/* Workflow chrome is independent of the timeline's track and viewport geometry. */
+body:has(.workflow) {grid-template-rows: 52px 44px 27px minmax(0,1fr) auto}
+.workflow [hidden], .projectbar [hidden], #sourceBoard[hidden], #sourceBoard [hidden],
+#settingsDialog [hidden], #syncSetupDialog [hidden] {display:none!important}
+body > header:has(.workflow) {height:52px;padding:0 14px;gap:18px;background:#171c22}
+body > header .brand-symbol {width:29px;height:29px}
+body > header .brand-name {width:101px}
+.workflow {flex:1;min-width:0;height:100%;display:flex;flex-flow:row nowrap;gap:1px;align-items:stretch}
+.workflow button {display:flex;align-items:center;justify-content:center;gap:9px;min-width:0;
+ background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:#a6b1c0;
+ font-size:13px;font-weight:600; padding:2px clamp(9px,1.3vw,26px) 0}
+.workflow button b,.eyebrow,.workflow small {font:600 11px Consolas,monospace;letter-spacing:1px}
+.workflow button b {color:#738294}
+.workflow button[aria-current],.workflow button:hover:enabled {color:#f4f9ff;background:#222e38;border-color:#65d5e8}
+.workflow button[aria-current] b,.eyebrow {color:#7ed7e7}
+.workflow small {background:#12161b;color:#b5c8d6;padding:3px 4px;min-width:26px;border-radius:3px;letter-spacing:0}
+body > header #settingsButton,.projectbar button,.projectbar #outputFolder,.projectbar select {font-size:12px;padding:5px 10px;height:29px}
+.projectbar {height:44px;background:#20262e;gap:14px;min-width:0;padding:0 14px}
+.commands,#runActions {display:flex;align-items:center;gap:6px;min-width:0}
+.commands {overflow-x:auto;scrollbar-width:thin}
+#runActions {margin-left:auto;flex-shrink:0}
+#runActions button {min-width:152px;font-family:Consolas,monospace}
+#projectIdentity {display:grid;min-width:130px;max-width:23vw;gap:1px;border-right:1px solid #3c4650;padding-right:15px}
+#counts,#projectName {display:block;max-width:none;margin:0}
+#syncRecipe,#deliveryPolicy {font:11px Consolas,monospace;color:#a5bbce;padding-left:9px;overflow:hidden;text-overflow:ellipsis}
+.commands .matchActionInfo {padding:2px 3px;border:0;background:transparent;color:#9daebd}
+.commands .settingWithHelp {flex-shrink:0}
+#syncSetup,#exportXML,.projectbar .primary,#sourceBoard .primary,#applyRun {
+ background:#1f6777;border-color:#368a98;color:#f3fdff;font-weight:600}
+#syncSetup:hover:enabled,#exportXML:hover:enabled,.projectbar .primary:hover:enabled,#sourceBoard .primary:hover:enabled,#applyRun:hover:enabled {background:#277e8d}
+main {position:relative}
+#sourceBoard {position:absolute;inset:0;z-index:25;background:#12161b;overflow:auto;
+ padding:clamp(20px,4vh,58px) max(4%,calc((100% - 1220px)/2));
+ display:grid;grid-template-rows:auto minmax(340px,1fr);gap:22px}
+.boardHead,.sourceLayout {display:grid;grid-template-columns:minmax(0,1fr) 318px;align-items:end;gap:20px}
+.sourceLayout {align-items:stretch;min-height:0}
+.boardHead h1 {margin:8px 0;font-size:25px;font-weight:600;letter-spacing:-.6px}
+#sourceBoard p {color:#a7b5c5;line-height:1.55;margin:5px 0}
+#filterInputs,.settingsRail input,.referenceChoice input,#projectExceptions input {border:1px solid #384451;background:#12181e;border-radius:3px;padding:8px 10px;min-width:0}
+#selectionPane,.runPlan {background:#1b222a;border:1px solid #343e49;border-radius:5px;min-height:0;overflow:auto}
+#selectionPane {background:#161c23}
+#noSources {height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+#noSources svg {color:#65b5c7}
+#sourceBoard h2 {margin:6px 0;font-size:18px;font-weight:600;letter-spacing:-.25px}
+#sourceBoard button {padding:8px 13px}
+#inputList > div {display:grid;grid-template-columns:minmax(120px,2fr) minmax(160px,3fr) 32px;gap:14px;
+ align-items:center;padding:7px 12px;border-bottom:1px solid #2a333d}
+#inputList > div:hover {background:#202d38}
+#inputList span,#inputList strong,.runPlan dd {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#inputList span {font:12px Consolas,monospace;color:#93a5b8}
+#inputList button {padding:2px;border-color:transparent;background:transparent;font-size:16px}
+#inputList button:hover {background:#55313a}
+#inputList p {padding:12px}
+.runPlan {display:flex;flex-direction:column;padding:20px;gap:5px}
+.runPlan dl {margin:8px 0 16px;display:grid;grid-template-columns:1fr 1fr}
+.runPlan dt,.runPlan dd {margin:0;padding:7px 0;border-bottom:1px solid #303a45}
+.runPlan dt {color:#99aab9}
+.runPlan dd {text-align:right;font:12px Consolas,monospace}
+.runPlan button:first-of-type {margin-top:auto}
+#settingsDialog,#syncSetupDialog {width:min(1080px,96vw);max-height:95vh;overflow:auto;background:#1a2129;
+ border-color:#465a6d;border-radius:6px;padding:0;box-shadow:0 16px 70px #0009}
+#syncSetupForm {padding:20px 24px}
+#presetStrip {margin:15px 0 18px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+#presetStrip button {display:grid;text-align:left;gap:5px;padding:12px;font-weight:600;white-space:normal}
+#presetStrip small,#questions small,.sourceException small,.settingWithHelp small {color:#9eafbf;font:normal 11.5px/1.4 "Segoe UI",sans-serif}
+#presetStrip button[aria-pressed=true],.choiceStrip button[aria-pressed=true],.settingsRail button[aria-pressed=true] {
+ color:#b5f4ff;background:#1d404b;border-color:#458898}
+.setupColumns {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:26px}
+#questions {grid-template-columns:1fr;align-content:start;margin:0;gap:17px}
+#questions label {font-weight:600;font-size:13px}
+.choiceStrip {display:flex;margin:6px 0 4px;gap:3px}
+.choiceStrip button {flex:1;padding:6px}
+#projectExceptions {margin:0;background:#141a20;border:1px solid #303c48;border-radius:4px;padding:16px}
+#projectExceptions .syncSetupQuestions {grid-template-columns:1fr 1fr;gap:10px}
+#projectExceptions label {grid-column:span 2}
+#projectExceptions [data-drift-tolerance] {grid-column:span 1}
+#projectExceptions select {min-width:0}
+.referenceChoice input {flex-basis:100%}
+#syncSetupSummary {margin:16px 0 0;padding:10px 12px;background:#162c34;color:#b2e4ed;border-left:2px solid #52a9b9;line-height:1.45}
+.syncSetupActions {padding-top:14px}
+#syncSetupError,#settingsError {color:#ff997e}
+#settingsForm {display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:min(710px,93vh)}
+#settingsDialog h2 {margin:0;padding:18px 22px;border-bottom:1px solid var(--line)}
+.settingsBody {display:grid;grid-template-columns:211px minmax(0,1fr);min-height:0}
+.settingsRail {padding:16px 12px;background:#151b21;display:flex;flex-direction:column;gap:12px;overflow:auto}
+#categories {display:grid;gap:3px}
+.settingsRail button {text-align:left;padding:9px 10px;background:transparent;border-color:transparent}
+.settingsRail button:hover {background:#2b3843}
+#modifiedOnly {margin-top:auto;color:#ffb375}
+#settingRows {overflow:auto;padding:8px 22px}
+#settingsDialog .settingsGrid,#settingsDialog fieldset {display:block;border:0;margin:0;padding:0}
+#settingsDialog legend {display:none}
+#settingsDialog .settingWithHelp {display:flex;border-bottom:1px solid #303a44;padding:12px 0;margin:0;gap:8px}
+#settingsDialog .settingWithHelp label {flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,34%);font-size:13px;gap:4px 20px;align-items:center}
+#settingsDialog .settingWithHelp label small {grid-column:1}
+#settingsDialog .settingWithHelp label :is(input,select) {grid-column:2;grid-row:1/span 2;align-self:center;justify-self:end;width:100%;min-width:0;padding:6px;font-size:12px}
+#settingsDialog .settingWithHelp label input[type=checkbox] {width:16px;height:16px;accent-color:#58b7cb}
+#settingsDialog #shortcutSettings {grid-template-columns:1fr}
+#settingsDialog .dialogActions {position:static;margin:0;padding:12px 20px;border-top:1px solid #35414c}
+#settingsDialog [data-settings]+[data-settings]:not([hidden]) {margin:0}
+#resetWorkstation {color:#ffab97;margin:12px 10px 0 0}
+@media (max-width:1200px) {
+  body > header .brand-name,#syncRecipe,#deliveryPolicy {display:none}
+  .workflow button {font-size:12px;gap:5px;padding:0 10px}
+  .projectbar button,.projectbar select {padding-inline:6px;font-size:11px}
+  #projectIdentity {max-width:16vw}
+  .sourceLayout,.boardHead {grid-template-columns:minmax(0,1fr) 288px}
+  .runPlan {padding:14px}
+}
+@media (max-height:760px) {
+  #sourceBoard {padding-block:14px;gap:10px}
+  #sourceBoard h1 {font-size:21px;margin:3px 0}
+  .runPlan dt,.runPlan dd {padding:4px 0}
+  .syncSetupActions {position:sticky;bottom:0;background:#1a2129;padding:10px 0}
+  #syncSetupForm {padding-bottom:0}
+}
+#presetStrip button {padding:10px;align-content:start}
+#planChanges {color:#b4c6d6;font:12px Consolas,monospace}
+#presetStrip button[aria-pressed=true] small {color:#bddfe6}
+@media (max-width:1300px) {.commands .legend {display:none}}
+@media (max-height:760px) {
+  #syncSetupDialog {overflow:hidden}
+  #syncSetupForm {max-height:94vh;display:flex;flex-direction:column;padding:12px 16px}
+  .setupColumns {overflow-y:auto;min-height:0;gap:12px;padding-right:6px}
+  #presetStrip {margin:9px 0}
+  #presetStrip button {padding:7px}
+  #syncSetupSummary {margin-top:8px;min-height:fit-content;padding:6px 9px}
+  .syncSetupActions {padding:8px 0 0}
+  #questions {gap:12px}
+}

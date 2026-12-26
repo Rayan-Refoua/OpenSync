@@ -1087,40 +1087,6 @@ main {
   font-size: 10px;
   white-space: nowrap;
 }
-.projectActions {
-  position: relative;
-  flex-shrink: 0;
-}
-.projectActions summary {
-  cursor: pointer;
-  padding: 4px 6px;
-}
-.projectActions > div {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  width: 255px;
-  padding: 6px;
-  background: #20252b;
-  border: 1px solid #424b55;
-  z-index: 30;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 5px;
-}
-.projectActions .matchActionInfo { margin-inline-start: 0; }
-body:has(.workflow) { grid-template-rows: auto 27px auto minmax(0, 1fr) auto; }
-header:has(.workflow) { height: auto; padding-block: 7px; }
-.workflow { display: flex; flex: 1; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.workflowStep {
-  display: grid; gap: 4px; padding: 3px 7px 5px;
-  border: 1px solid var(--line); border-radius: 3px;
-  background: #171d23;
-}
-.workflowStep[aria-current="step"] { border-color: #52768a; }
-.stepLabel { font-size: 10px; color: var(--muted); }
-.workflowStep[aria-current="step"] .stepLabel { color: #a9d9e7; }
-.stepActions { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .settingWithHelp { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .settingWithHelp > label { flex: 1; min-width: 0; }
 .settingWithHelp > .settingHelpButton {
@@ -1148,8 +1114,6 @@ header:has(.workflow) { height: auto; padding-block: 7px; }
 #settingHelpDialog ul { padding-left: 18px; line-height: 1.45; }
 #settingHelpDialog li + li { margin-top: 10px; }
 #settingHelpDialog li strong { display: block; color: #dce3eb; }
-.stepActions button, .stepActions select { font-size: 11px; padding: 4px 6px; }
-.stepActions #sync { flex: 0 0 116px; }
 #settingsDialog [data-settings] + [data-settings]:not([hidden]) { margin-top: 14px; }
 #settingsDialog [data-settings="sync"] > label { display: block; margin-bottom: 12px; }
 #settingsDialog fieldset { grid-column: 1 / -1; min-width: 0; border: 1px solid var(--line); }

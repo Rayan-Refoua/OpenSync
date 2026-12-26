@@ -6,6 +6,15 @@ Go engine. `opensync.exe` (desktop) and `opensync-cli.exe` (headless) share the 
 native engine. No CLI subprocess, Python runtime or WebSocket bridge is used.
 FFmpeg/FFprobe remain external media tools.
 
+## Project workflow
+
+- **Sources** lists the paths for your next run. Filter the list or remove individual entries without touching the originals. Folders expand during sync. Opening a saved project takes you directly to Review.
+- **Synchronize** offers Guided setup for matching decisions and Engine settings for exact thresholds. Choosing a preset changes the matching choices shown on the left. Check the reference and delivery settings on the right. Use **Keep my values** to retain custom verification thresholds. Apply saves preferences for future runs. Apply & synchronize also starts a new job.
+- **Review** gives access to candidate comparison, unresolved recordings, retry, relinking and filename search. The badge counts candidate placements. A candidate still needs review.
+- **Revisions** provides solution history, undo, re-evaluation and chronological estimates. Use re-evaluation to reuse saved evidence. Use Re-sync current sources under Synchronize when fresh audio analysis is needed.
+- **Export** writes Premiere XML or OTIO. XML settings control unmatched media, provisional placements, track layout and audio drift. Review the unmatched policy before sending an edit out.
+- **Workstation** groups playback, monitor, background jobs, keyboard and maintenance. Search within each settings window or select Modified only to inspect deviations from defaults. Orange values have individual reset buttons.
+
 ## Build and run (Windows)
 
 Requires Go 1.23+, FFmpeg/FFprobe on PATH, and WebView2 Runtime. Node is only for

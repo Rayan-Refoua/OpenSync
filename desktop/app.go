@@ -240,6 +240,29 @@ func (a *App) SelectInputs(folder bool) (int, error) {
 func (a *App) PickSyncReference() (string, error) {
 	return wr.OpenFileDialog(a.ctx, wr.OpenDialogOptions{Title: "Choose an input recording as timing reference"})
 }
+
+// SelectedInputs lists selection roots without scanning the media on disk.
+func (a *App) SelectedInputs() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string{}, a.inputs...)
+}
+
+// RemoveInput edits the next run only. Never remove by a stale row index.
+func (a *App) RemoveInput(path string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.running {
+		return fmt.Errorf("sync is already running")
+	}
+	for i, p := range a.inputs {
+		if p == path {
+			a.inputs = append(a.inputs[:i], a.inputs[i+1:]...)
+			return nil
+		}
+	}
+	return fmt.Errorf("selection changed, refresh the source list")
+}
 func (a *App) ClearInputs() {
 	a.mu.Lock()
 	defer a.mu.Unlock()

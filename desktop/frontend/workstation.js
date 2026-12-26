@@ -1,3 +1,4 @@
+import { buildGuide, projectWorkflow, organizeSettings } from "./workflow.js";
 import {
   shortcuts,
   keyChord,
@@ -67,7 +68,10 @@ export function setupWorkstation(h) {
     ])
       $(id).title = `${shortcuts[action][1]} · ${keyLabel(bindings()[action])}`;
   }
+  const workflow = projectWorkflow(h);
+  const updateGuide = buildGuide();
   function apply() {
+    workflow.plan(config);
     config.mode ||= "clips";
     $("syncMode").value = config.mode;
     $("syncMode").dispatchEvent(new Event("input"));
@@ -103,8 +107,6 @@ export function setupWorkstation(h) {
       h.message(String(e), true);
     }
   }
-  const reviewActions = $("reviewActions");
-  reviewActions.append($("nextAttention"), $("findClip"), document.querySelector(".projectActions"));
   addReviewActionHelp({
     addChronological: ["Add chronological placements",
       "Uses saved dates, recording durations, and nearby placements to estimate where unresolved clips belong. Available in Chronological mode with file-time placement enabled. It saves the estimates as a review revision. Use it to restore event order when audio evidence is sparse."],
@@ -145,6 +147,7 @@ export function setupWorkstation(h) {
     f.elements.eventToleranceMS.value = config.analysis?.verification?.eventToleranceMS || 150;
     f.elements.longReferenceHours.value = config.analysis?.longReferenceHours || 0;
     f.elements.recoveryReferenceHours.value = config.analysis?.recoveryReferenceHours || 0;
+    f.elements.correctDrift.checked = !config.useOriginalAudio;
     f.elements.projectSummaryMarker.checked = !config.omitProjectMarker;
     f.elements.reverseTrackOrder.checked = !config.keepTrackOrder;
     f.elements.trackLayout.value = config.trackLayout || "family";
@@ -198,6 +201,7 @@ export function setupWorkstation(h) {
       export: "Premiere XML options",
     };
     const defaults = await h.api().DefaultSettings();
+    await load();
     $("settingsTitle").textContent = titles[scope];
     for (const panel of f.querySelectorAll("[data-settings]"))
       panel.hidden = panel.dataset.settings !== scope;
@@ -242,6 +246,7 @@ export function setupWorkstation(h) {
       });
     }
     $("settingsError").textContent = "";
+    organizeSettings(scope);
     $("settingsDialog").showModal();
   }
   $("settingsButton").onclick = () => h.action(() => openSettings());
@@ -255,7 +260,12 @@ export function setupWorkstation(h) {
     return Object.fromEntries(["structure", "confidence", "effort", "timestamps", "review", "referenceSource", "recorderOrder", "uncertain", "drift", "early", "late"].map(name => [name, setupForm.elements[name].value]));
   }
   function updateSetupSummary() {
+    updateGuide();
     const answers = readSetupAnswers();
+    const before = syncSetupAnswers(config);
+    const changed = Object.keys(before).filter(key => key !== "timestamps" || answers.structure === "chronological")
+      .filter(key => before[key] !== answers[key]);
+    $("planChanges").textContent = changed.length ? changed.length + " matching choices changed" : "Using saved matching choices";
     $("setupRecorderOrder").hidden = answers.structure !== "chronological";
     $("setupTimestampField").hidden = answers.structure !== "chronological" || answers.recorderOrder === "independent";
     for (const label of setupForm.querySelectorAll("[data-drift-tolerance]")) {
@@ -272,8 +282,10 @@ export function setupWorkstation(h) {
   }
   $("syncSetup").onclick = () => h.action(async () => {
     await load();
+    delete setupForm.dataset.edited;
     setupForm.elements.preset.value = "";
-    $("projectExceptions").open = false;
+    setupForm.elements.uncertain.options[0].textContent = "Keep current · " + (config.queueUncertain ? "review queue" : config.includeProvisional ? "include in XML" : config.unmatchedPolicy === "separate-sequence" ? "separate sequence" : "flag on timeline");
+    setupForm.elements.recorderOrder.options[0].textContent = "Keep current · " + (config.analysis?.disableSearchShortcuts ? "shortcuts off" : "automatic guidance");
     for (const [name, value] of Object.entries({
       referenceSource: config.referenceSource || "", recorderOrder: config.analysis?.guideRecorderOrder ? "guided" : "", uncertain: "",
       drift: config.useOriginalAudio ? "original" : "corrected",
@@ -282,11 +294,14 @@ export function setupWorkstation(h) {
     showSetupAnswers(syncSetupAnswers(config));
     $("syncSetupError").textContent = "";
     setupDialog.showModal();
+    setupDialog.scrollTop = 0;
   });
   setupForm.onchange = event => {
     if (event.target.name === "preset") {
+      delete setupForm.dataset.edited;
       showSetupAnswers(syncPresets[event.target.value] || syncSetupAnswers(config));
     } else {
+      setupForm.dataset.edited = "yes";
       setupForm.elements.preset.value = "";
       updateSetupSummary();
     }
@@ -297,6 +312,7 @@ export function setupWorkstation(h) {
   });
   $("clearTimingReference").onclick = () => { setupForm.elements.referenceSource.value = ""; };
   $("reviewSourceOverlap").onclick = () => {
+    setupForm.dataset.edited = "yes";
     setupForm.elements.review.value = "always";
     setupForm.elements.preset.value = "";
     updateSetupSummary();
@@ -304,7 +320,9 @@ export function setupWorkstation(h) {
   $("closeSyncSetup").onclick = () => setupDialog.close();
   setupForm.onsubmit = async event => {
     event.preventDefault();
-    const submit = setupForm.querySelector('button[type="submit"]');
+    const submit = event.submitter || setupForm.querySelector('button[type="submit"]');
+    if (setupForm.dataset.busy) return;
+    setupForm.dataset.busy = "1";
     submit.disabled = true;
     try {
       const next = applySyncSetup(config, readSetupAnswers());
@@ -312,10 +330,12 @@ export function setupWorkstation(h) {
       config = next;
       apply();
       setupDialog.close();
+      if (submit.id === "applyRun") $("sync").click();
     } catch (error) {
       $("syncSetupError").textContent = error.message || String(error);
     } finally {
-      submit.disabled = false;
+      delete setupForm.dataset.busy;
+      submit.disabled = submit.id === "applyRun" && $("sync").disabled;
     }
   };
   $("exportSettings").onclick = () => h.action(() => openSettings("export"));
@@ -324,6 +344,7 @@ export function setupWorkstation(h) {
     config = await h.api().ResetWorkstation();
     apply();
     monitor.reset();
+    $("settingsDialog").close();
     h.clearProject();
   });
   $("closeSettings").onclick = () => $("settingsDialog").close();
@@ -340,7 +361,7 @@ export function setupWorkstation(h) {
     try {
       const next = {
         referenceSource: config.referenceSource,
-        useOriginalAudio: config.useOriginalAudio,
+        useOriginalAudio: !e.target.elements.correctDrift.checked,
         queueUncertain: config.queueUncertain,
         mode: config.mode,
         sourceReview: e.target.elements.sourceReview.value,
@@ -646,6 +667,7 @@ export function setupWorkstation(h) {
   document.addEventListener("keydown", (e) => {
     if (
       e.target.matches("input,select,textarea") ||
+      (e.target.closest("button") && ["Enter"," "].includes(e.key) && e.target.closest("header,.projectbar")) ||
       document.querySelector("dialog[open]")
     )
       return;
@@ -656,6 +678,7 @@ export function setupWorkstation(h) {
     const chord = keyChord(e),
       entry = Object.entries(bindings()).find(([id, key]) => key === chord);
     if (entry) {
+      if (!$("sourceBoard").hidden && !["open","settings"].includes(entry[0])) return;
       e.preventDefault();
       commands[entry[0]]?.();
     }
@@ -707,14 +730,7 @@ export function setupWorkstation(h) {
     $("syncSettings").disabled = !!s.running;
     $("syncSetup").disabled = !!s.running;
     $("exportSettings").disabled = !!s.running;
-    const step = s.running
-      ? s.stage === "Exporting Premiere XML" ? "export"
-        : s.stage === "Re-evaluating saved evidence" ? "review" : "sync"
-      : h.state.project?.path ? "review" : s.inputs ? "sync" : "load";
-    for (const section of document.querySelectorAll(".workflowStep")) {
-      if (section.dataset.step === step) section.setAttribute("aria-current", "step");
-      else section.removeAttribute("aria-current");
-    }
+    workflow.status(s);
     $("fileTimePlacement").disabled = !!s.running || config.mode !== "chronological";
     for (const id of [
       "rebuildSolution",

@@ -14,7 +14,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "assets" / "screenshots"
+OUT = Path(os.environ.get("OPENSYNC_SCREENSHOTS", ROOT / "assets" / "screenshots"))
 
 
 def run(*args):
@@ -156,12 +156,14 @@ def main():
                 )
                 page.wait_for_timeout(4500)
                 page.screenshot(path=str(OUT / "timeline.jpg"), type="jpeg", quality=92)
+                page.locator("[data-step=sync]").click()
                 page.locator("#syncSetup").click()
                 page.wait_for_timeout(300)
                 page.screenshot(
                     path=str(OUT / "synchronization-setup.jpg"), type="jpeg", quality=92
                 )
                 page.locator("#closeSyncSetup").click()
+                page.locator("[data-step=review]").click()
                 page.locator("#openMatchReview").click()
                 page.wait_for_timeout(5000)
                 page.screenshot(
@@ -172,6 +174,7 @@ def main():
                 ) if page.locator("#matchReviewDialog").count() else page.evaluate(
                     'document.querySelector("dialog[open]").close()'
                 )
+                page.locator("[data-step=export]").click()
                 page.locator("#exportSettings").click()
                 page.wait_for_timeout(300)
                 page.screenshot(

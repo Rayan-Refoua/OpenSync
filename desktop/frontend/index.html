@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OpenSync</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="workflow.css" />
     <link rel="icon" href="brand/mark.svg" type="image/svg+xml" />
   </head>
   <body>
@@ -20,19 +21,28 @@
         </div>
       </div>
       <nav class="workflow" aria-label="Project workflow">
-        <section class="workflowStep" data-step="load" aria-label="Load">
-          <span class="stepLabel">1 · Load</span>
-          <div class="stepActions">
-            <button id="open" class="ui-icon" title="Open a saved project · Ctrl+O · You can also drop a project file or folder">Open project</button>
-            <button id="add" class="ui-icon" title="Select source recordings">Add files</button>
-            <button id="folder" class="ui-icon" title="Select folders with Ctrl or Shift; scans subfolders">Add folders</button>
-            <button id="clear" class="ui-icon" title="Clear the input selection" aria-label="Clear inputs">Clear</button>
-          </div>
-        </section>
-        <section class="workflowStep" data-step="sync" aria-label="Synchronize">
-          <span class="stepLabel">2 · Synchronize</span>
-          <div class="stepActions">
-        <select
+        <button data-step="load"><b>01</b> Sources <small title="Selected files and folder roots" id="inputCount">0</small></button>
+        <button data-step="sync"><b>02</b> Synchronize</button>
+        <button data-step="review"><b>03</b> Review <small id="reviewCount">0</small></button>
+        <button data-step="history"><b>04</b> Revisions</button>
+        <button data-step="export"><b>05</b> Export</button>
+      </nav>
+      <button id="openMediaSetup" title="Check or install FFmpeg and FFprobe" hidden>Media setup</button>
+          <button
+        id="settingsButton" class="ui-icon"
+        title="Resource limits and keyboard shortcuts · Ctrl+Alt+K"
+      >
+        Workstation
+      </button>
+    </header>
+    <section class="projectbar">
+      <div id="projectIdentity"><strong id="projectName">No project open</strong><span id="counts">Open a project to inspect its synchronization</span></div>
+      <span id="singleSourceNotice" hidden title="Recordings from one detected source may still overlap. Check source grouping before sync.">One detected source</span>
+      <div class="commands" data-panel="load"><button id="open" class="ui-icon" title="Open a saved project · Ctrl+O · You can also drop a project file or folder">Open project</button>
+          <button id="add" class="ui-icon" title="Select source recordings">Add files</button>
+          <button id="folder" class="ui-icon" title="Select folders with Ctrl or Shift; scans subfolders">Add folders</button>
+          <button id="clear" class="ui-icon" title="Clear the input selection" aria-label="Clear inputs">Clear</button></div>
+      <div class="commands" data-panel="sync" hidden><select
           id="syncMode"
           aria-label="Synchronization mode"
           title="Clips: acoustic placement for repeated takes. Chronological: also estimate bounded gaps using calibrated recording dates and order."
@@ -40,9 +50,59 @@
           <option value="clips">Clips / takes</option>
           <option value="chronological">Chronological event</option>
         </select>
-        <button id="syncSetup" title="Choose project structure, matching confidence and recovery effort">Setup</button>
-        <button id="syncSettings" aria-label="Advanced synchronization options" title="Fine-tune synchronization and verification">Advanced</button>
-        <button
+          <button id="syncSetup" title="Choose project structure, matching confidence and recovery effort">Guided setup</button>
+          <button id="syncSettings" aria-label="Advanced synchronization options" title="Fine-tune synchronization and verification">Engine settings</button>
+          <button
+            id="resyncProject"
+            title="Run synchronization again on this project's originals; carry forward explicit manual rejections"
+          >
+            Re-sync current sources
+          </button><span id="syncRecipe"></span></div>
+      <div class="commands" data-panel="review" id="reviewActions" hidden><button
+        id="nextAttention" class="ui-icon"
+        title="Jump to the next unresolved or provisional recording"
+      >
+        Needs attention
+      </button>
+          <button id="openMatchReview" disabled class="primary">Review matches</button>
+          <button id="retrySelected" disabled>Retry selected clips</button>
+          <button
+        id="locate" class="ui-icon"
+        title="Find missing originals by filename and byte size; session only"
+      >
+        Locate media
+      </button>
+          <button id="findClip" title="Find a recording by filename · Ctrl+F">Find clip</button>
+        <span class="legend"><i></i>Supported <i class="validated"></i>Validated <i class="provisional"></i>Provisional <i class="unresolved"></i>Unresolved</span></div>
+      <div class="commands" data-panel="history" hidden><button
+            id="solutionHistory"
+            title="Open an earlier solution without duplicating or recomputing acoustic evidence"
+          >
+            Solution history
+          </button>
+          <button
+            id="undoReview"
+            title="Return to this revision's parent; keep both versions"
+          >
+            Undo review change
+          </button>
+          <button
+            id="rebuildSolution"
+            title="Re-evaluate saved evidence in the selected mode; retain manual rejections; no audio extraction"
+          >
+            Re-evaluate evidence
+          </button>
+          <button id="addChronological" disabled title="Use saved dates and durations to add estimates to this timeline">Add date estimates</button></div>
+      <div class="commands" data-panel="export" hidden><button id="exportSettings" aria-label="Export options" title="Track layout, unmatched clips and drift correction">XML settings</button>
+          <button id="exportXML" class="ui-icon" title="Export the current solution to Premiere XML">Export XML</button>
+          <button id="exportOTIO" title="Export the current solution as OpenTimelineIO (.otio)">Export OTIO</button>
+          <button
+        id="outputFolder" class="ui-icon"
+        title="Open the saved project's output directory in Explorer"
+      >
+        Open output folder
+      </button><span id="deliveryPolicy"></span></div>
+      <div id="runActions"><button
           id="sync"
           class="primary ui-icon"
           title="Run the native Go engine; media caching is disabled"
@@ -56,30 +116,8 @@
           Cancel
         </button>
           </div>
-        </section>
-        <section class="workflowStep" data-step="review" aria-label="Review">
-          <span class="stepLabel">3 · Review</span>
-          <div class="stepActions" id="reviewActions"><button id="openMatchReview" disabled>Review matches</button><button id="retrySelected" disabled>Retry selected clips</button></div>
-        </section>
-        <section class="workflowStep" data-step="export" aria-label="Export">
-          <span class="stepLabel">4 · Export</span>
-          <div class="stepActions">
-            <button id="exportSettings" aria-label="Export options" title="Track layout, unmatched clips and drift correction">Options</button>
-            <button id="exportXML" class="ui-icon" title="Export the current solution to Premiere XML">Export XML</button>
-            <button id="exportOTIO" title="Export the current solution as OpenTimelineIO (.otio)">Export OTIO</button>
-          </div>
-        </section>
-      </nav>
-      <button id="openMediaSetup" title="Check or install FFmpeg and FFprobe" hidden>Media setup</button>
-      <button
-        id="settingsButton" class="ui-icon"
-        title="Resource limits and keyboard shortcuts · Ctrl+Alt+K"
-      >
-        Workstation
-      </button>
-      <button id="resetWorkstation" title="Clear the open timeline and inputs, and restore settings defaults">Reset</button>
-    </header>
-      <section
+    </section>
+    <section
         id="currentState"
         data-tone="ready"
         role="status"
@@ -99,69 +137,8 @@
         ></progress>
       </section>
 
-    <section class="projectbar">
-      <strong id="projectName">No project open</strong
-      ><span id="counts">Open a project to inspect its synchronization</span
-      ><span id="singleSourceNotice" hidden title="One detected source can contain overlapping recordings. Review Source Review if these clips came from multiple devices.">One detected source</span><span class="legend"
-        ><i class="supported"></i>Supported <i class="validated"></i>Validated
-        <i class="provisional"></i>Provisional
-        <i class="unresolved"></i>Unresolved</span
-      ><button
-        id="locate" class="ui-icon"
-        title="Find missing originals by filename and byte size; session only"
-      >
-        Locate media
-      </button>
-      <button
-        id="outputFolder" class="ui-icon"
-        title="Open the saved project's output directory in Explorer"
-      >
-        Open output folder
-      </button>
-      <button
-        id="nextAttention" class="ui-icon"
-        title="Jump to the next unresolved or provisional recording"
-      >
-        Needs attention
-      </button>
-      <button id="findClip" title="Find a recording by filename · Ctrl+F">Find clip</button>
-      <details class="projectActions">
-        <summary
-          title="Review revisions, rerun synchronization, or export the current result"
-        >
-          Actions
-        </summary>
-        <div>
-          <button id="addChronological" disabled title="Use saved dates and durations to add estimates to this timeline">Add chronological placements</button>
-          <button
-            id="rebuildSolution"
-            title="Re-evaluate saved evidence in the selected mode; retain manual rejections; no audio extraction"
-          >
-            Re-evaluate saved evidence
-          </button>
-          <button
-            id="undoReview"
-            title="Return to this revision's parent; keep both versions"
-          >
-            Undo review change
-          </button>
-          <button
-            id="solutionHistory"
-            title="Open an earlier solution without duplicating or recomputing acoustic evidence"
-          >
-            Solution history
-          </button>
-          <button
-            id="resyncProject"
-            title="Run synchronization again on this project's originals; carry forward explicit manual rejections"
-          >
-            Re-sync current sources
-          </button>
 
-        </div>
-      </details>
-    </section>
-    <dialog id="matchReviewDialog" aria-labelledby="matchReviewTitle">
+        <dialog id="matchReviewDialog" aria-labelledby="matchReviewTitle">
       <div class="matchReviewHeader"><h2 id="matchReviewTitle">Match Review</h2><span id="matchQueueCount"></span><span id="matchDraftCount" role="status"></span><button id="closeMatchReview">Return to timeline</button></div>
       <div class="matchDesk">
       <aside class="matchQueue"><h3>Candidate queue <kbd>A D</kbd></h3><div id="matchCandidates" aria-label="Candidate queue"></div></aside>
@@ -272,6 +249,31 @@
     </dialog>
     <main>
       <section id="workspace">
+          <div id="sourceBoard" hidden>
+            <div class="boardHead"><div><div class="eyebrow">01 &nbsp; / &nbsp; SOURCE SELECTION</div>
+              <h1 id="sourceHeading">Build your recording set</h1>
+              <p id="sourceHint">Add original files or folders. OpenSync scans subfolders when synchronization starts.</p></div>
+              <input id="filterInputs" type="search" placeholder="Filter by name or path" aria-label="Filter selected paths" hidden />
+            </div>
+            <div class="sourceLayout">
+              <div id="selectionPane">
+                <div id="noSources">
+                  <svg width="96" height="62" viewBox="0 0 96 62" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="70" height="21" rx="3"/><rect x="23" y="35" width="70" height="21" rx="3"/><path d="M11 16h6l2-4 3 10 3-8 3 2h13m10 30h6l2-5 3 10 3-8 3 3h16M47 0v62" /></svg>
+                  <h2>Choose your media</h2>
+                  <div><button class="primary" data-trigger="add">Add files</button> <button data-trigger="folder">Add folders</button></div>
+                  <p>Or drop an .opensync project or its folder here to resume.</p>
+                </div>
+                <div id="inputList" hidden></div>
+              </div>
+              <aside class="runPlan">
+                <div class="eyebrow">NEXT SYNC</div>
+                <h2 id="planTitle"></h2><p id="planHint"></p>
+                <dl id="planFacts"></dl>
+                <button class="primary" data-trigger="syncSetup">Configure synchronization →</button>
+                <button data-trigger="syncSettings">Fine-tune engine settings</button>
+              </aside>
+            </div>
+          </div>
         <section id="monitorPanel">
           <div class="paneltitle">
             <strong>MULTICAMERA MONITOR</strong
@@ -449,18 +451,20 @@
     <div id="toast" hidden role="alert"></div>
     <dialog id="syncSetupDialog" aria-labelledby="syncSetupTitle">
       <form id="syncSetupForm">
-        <header class="syncSetupHeader">
-          <h2 id="syncSetupTitle">Synchronization setup</h2>
+        <div class="syncSetupHeader">
+          <h2 id="syncSetupTitle">Guided synchronization</h2><span id="planChanges"></span>
           <label>Load preset
             <select name="preset">
               <option value="">Current settings</option>
               <option value="event">Continuous event</option>
               <option value="takes">Repeated takes</option>
-              <option value="difficult">Difficult audio</option>
+              <option value="rush">Fast assembly</option><option value="multicam">Mixed cameras</option><option value="difficult">Difficult audio</option>
             </select>
           </label>
-        </header>
-        <div class="syncSetupQuestions">
+        </div>
+        <div id="presetStrip" aria-label="Starting points"></div>
+        <div class="setupColumns">
+        <div class="syncSetupQuestions" id="questions">
           <label>How was the project recorded?
             <select name="structure"><option value="chronological">Continuous event</option><option value="clips">Independent clips or repeated takes</option></select>
           </label>
@@ -477,8 +481,8 @@
             <select name="review"><option value="automatic">Proceed automatically</option><option value="ambiguous">Pause on ambiguity</option><option value="always">Review every project</option></select>
           </label>
         </div>
-        <details id="projectExceptions">
-          <summary>Project exceptions</summary>
+        <div id="projectExceptions">
+          <div class="eyebrow">REFERENCE &amp; DELIVERY</div>
           <div class="syncSetupQuestions">
             <label>Timing reference
               <span class="referenceChoice"><input name="referenceSource" readonly placeholder="Automatic" /><button id="pickTimingReference" type="button">Choose recording</button><button id="clearTimingReference" type="button">Auto</button></span>
@@ -492,23 +496,27 @@
             <label>Audio drift on export
               <select name="drift"><option value="corrected">Create corrected WAVs if needed</option><option value="original">Use original recordings</option></select>
             </label>
-            <label data-drift-tolerance>Allowed audio lead (ms)<input name="early" type="number" min="0" max="10000" step="any" required /></label>
-            <label data-drift-tolerance>Allowed audio lag (ms)<input name="late" type="number" min="0" max="10000" step="any" required /></label>
+            <label data-drift-tolerance>Allowed audio lead (ms)<input name="early" type="number" min="0.1" max="10000" step="0.1" required /></label>
+            <label data-drift-tolerance>Allowed audio lag (ms)<input name="late" type="number" min="0.1" max="10000" step="0.1" required /></label>
           </div>
           <div class="sourceException">
-            <button id="reviewSourceOverlap" type="button">Enable recorder overlap review</button>
+            <button id="reviewSourceOverlap" type="button">Pause to inspect groups</button>
             <small>Mark specific sources as non-overlapping in Source review. Other recordings remain eligible to overlap.</small>
           </div>
-        </details>
+        </div>
+        </div>
         <p id="syncSetupSummary" aria-live="polite"></p>
         <p id="syncSetupError" role="alert"></p>
-        <div class="syncSetupActions"><button id="closeSyncSetup" type="button">Cancel</button><button type="submit" class="primary">Apply settings</button></div>
+        <div class="syncSetupActions"><button id="closeSyncSetup" type="button">Cancel</button><button type="submit" class="primary">Apply settings</button><button type="submit" class="primary" id="applyRun">Apply &amp; synchronize</button></div>
       </form>
     </dialog>
     <dialog id="settingsDialog" aria-labelledby="settingsTitle">
       <form id="settingsForm">
         <h2 id="settingsTitle">Workstation preferences</h2>
-        <section data-settings="workstation"><button id="restartDebugUI" type="button">Restart with GUI debug</button></section>
+        <div class="settingsBody">
+        <div class="settingsRail"><input id="settingsSearch" type="search" placeholder="Find a setting" aria-label="Search settings" /><nav id="categories"></nav><button id="modifiedOnly" type="button" aria-pressed="false">Modified only</button></div>
+        <div id="settingRows"><p id="noSettings" hidden>No matching controls in this section.</p>
+        <section data-settings="workstation"><button type="button" id="resetWorkstation" title="Clear the open timeline and inputs, and restore settings defaults">Reset workspace and settings…</button><button id="restartDebugUI" type="button">Restart with GUI debug</button></section>
         <section data-settings="sync">
           <label>Source review before synchronization
             <select name="sourceReview">
@@ -517,7 +525,7 @@
               <option value="always">Always review</option>
             </select>
           </label>
-          <label title="Estimate placements from file dates and recording order"><input id="fileTimePlacement" type="checkbox" disabled /> File time Based placement</label>
+          <label title="Estimate placements from file dates and recording order"><input id="fileTimePlacement" type="checkbox" disabled /> Allow file-time estimates</label>
           <div class="settingsGrid">
             <label title="Use verified chronology to reduce recovery work. Turn this off to search the usual ranges.">
               <span>Use chronological search shortcuts</span><input name="searchShortcuts" type="checkbox" checked />
@@ -584,6 +592,7 @@
           <label
             >Unmatched media in Premiere<select name="unmatchedPolicy">
 <option value="append">Append</option><option value="local-tracks">Keep local sync groups on dedicated tracks</option><option value="separate-sequence">Separate sequence</option><option value="order_only">Append in recording order</option><option value="disabled">Append disabled</option><option value="remove">Omit from timeline</option></select></label>
+          <label><span>Correct drift with new WAVs</span><input type="checkbox" name="correctDrift" /></label>
           <label>Allowed audio lead (ms)<input name="audioEarlyMS" type="number" min="0.1" step="0.1" required /></label>
           <label>Allowed audio lag (ms)<input name="audioLateMS" type="number" min="0.1" step="0.1" required /></label>
           </div>
@@ -683,7 +692,7 @@
           >
         </h3>
         <div id="shortcutSettings"></div>
-        </section>
+        </section></div></div>
         <div class="dialogActions">
           <button type="button" id="resetShortcuts">
             Premiere-style defaults</button

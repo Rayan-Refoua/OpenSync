@@ -8,12 +8,17 @@ const verification = {
 export const syncPresets = {
   event: { structure: "chronological", confidence: "balanced", effort: "balanced", timestamps: "estimate", review: "ambiguous" },
   takes: { structure: "clips", confidence: "strict", effort: "balanced", timestamps: "audio", review: "automatic" },
+  rush: { structure: "clips", confidence: "balanced", effort: "quick", timestamps: "audio", review: "automatic" },
+  multicam: { structure: "chronological", confidence: "balanced", effort: "deep", timestamps: "audio", review: "always" },
   difficult: { structure: "clips", confidence: "loose", effort: "deep", timestamps: "audio", review: "ambiguous" },
 };
 
 export function syncSetupAnswers(config) {
   const analysis = config.analysis || {};
-  const current = analysis.verification || balanced;
+  const current = { ...balanced };
+  for (const field of Object.keys(balanced)) {
+    if (analysis.verification?.[field]) current[field] = analysis.verification[field];
+  }
   const confidence = Object.keys(verification).find(key =>
     Object.keys(balanced).every(field => current[field] === verification[key][field])
   ) || "custom";

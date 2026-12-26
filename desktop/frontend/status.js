@@ -30,7 +30,7 @@ export function currentReport(s, project) {
   if (s.running) {
     if (
       s.stage === "Re-evaluating saved evidence" ||
-      s.stage === "Exporting Premiere XML"
+      s.stage?.startsWith("Exporting ")
     )
       return {
         tone: "working",

@@ -1,4 +1,9 @@
-const descriptions = {
+export const descriptions = {
+  sourceReview: ["Choose when to inspect recorder groups before acoustic matching.", "Pause on ambiguity for mixed cameras. Always pause if you intend to split or merge groups."],
+  searchShortcuts: ["Use supported recorder order to narrow searches in chronological projects.", "Turn this off to investigate missed overlaps when dates or sequencing look unreliable."],
+  projectSummaryMarker: ["Add a project summary at the beginning of the Premiere sequence.", "Leave it on for handoff. Turn it off to deliver an unmarked timeline."],
+  reverseTrackOrder: ["Reverse the track stack in Premiere XML.", "Enable to place the top OpenSync track at the bottom in Premiere."],
+  correctDrift: ["Create a separate corrected WAV when estimated clock drift exceeds the allowed lead or lag.", "Disable to use the original audio. Check timing near the end of long takes. Video speed stays unchanged."],
   syncMode: [
     "Choose whether recording order and timestamps can assist acoustic matching and placement.",
     "Use Clips / takes for a music video with repeated performances. Choose Chronological event for a continuous concert split into camera files. Chronology can recover missing placements during a continuous event, but can put repeated takes in misleading positions.",
