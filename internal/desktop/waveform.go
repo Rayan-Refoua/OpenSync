@@ -140,10 +140,10 @@ func sourcePeakKey(c Clip) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return peakIdentity(c.Source, st.Size(), st.ModTime().UnixNano())
+	return peakIdentity(c.Source, st.Size(), st.ModTime().UnixNano(), c.Metadata.AnalysisStream)
 }
 
-func peakIdentity(source string, bytes, mtime int64) (string, error) {
+func peakIdentity(source string, bytes, mtime int64, stream int) (string, error) {
 	path, err := filepath.Abs(source)
 	if err != nil {
 		return "", err
@@ -151,6 +151,9 @@ func peakIdentity(source string, bytes, mtime int64) (string, error) {
 	path = filepath.Clean(path)
 	if runtime.GOOS == "windows" {
 		path = strings.ToLower(path)
+	}
+	if stream != 0 {
+		path += "\x00audio:" + strconv.Itoa(stream)
 	}
 	return path + "\x00" + strconv.FormatInt(bytes, 10) + "\x00" + strconv.FormatInt(mtime, 10), nil
 }
@@ -205,7 +208,7 @@ func (s *Service) loadPeakChunk(ctx context.Context, c Clip, index int64, dir, k
 	if err != nil {
 		return nil, err
 	}
-	err = decodeAudio(ctx, c.Source, start, math.Min(peakChunkSeconds, c.Duration-start), peakRate, storageio.DirectMediaArgs(c.Source), func(data []byte) error {
+	err = decodeAudio(ctx, c, start, math.Min(peakChunkSeconds, c.Duration-start), peakRate, storageio.DirectMediaArgs(c.Source), func(data []byte) error {
 		for off := 0; off+7 < len(data); off += 8 {
 			i := frame / peakBaseSamples
 			if i >= peakChunkBins {

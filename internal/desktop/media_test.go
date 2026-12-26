@@ -26,7 +26,7 @@ func TestDelayedAudioUsesVideoTimeGrid(t *testing.T) {
 	}
 	for _, start := range []float64{0, .3, .7} {
 		var pcm []float32
-		err = decode(context.Background(), path, start, .6, 16000, func(b []byte) error {
+		err = decodeAudio(context.Background(), Clip{Source: path}, start, .6, 16000, nil, func(b []byte) error {
 			for i := 0; i+7 < len(b); i += 8 {
 				pcm = append(pcm, sample(b[i:]))
 			}

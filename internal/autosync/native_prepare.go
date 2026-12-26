@@ -339,7 +339,8 @@ func nativePrepare(ctx context.Context, o NativeSyncOptions, files []string, exc
 					temporary := r.Cache + ".partial.wav"
 					args := []string{"-nostdin", "-v", "error", "-y", "-threads", "1"}
 					if r.Audio != nil {
-						args = append(args, "-i", r.LocalSource, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", temporary)
+						r.selectAnalysisInput(ctx)
+						args = append(args, "-i", r.LocalSource, "-map", r.analysisMap(), "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", temporary)
 						r.AnalysisAudio = "decoded_source_audio"
 					} else {
 						format, _ := info["format"].(map[string]any)
@@ -442,6 +443,7 @@ func nativePrepare(ctx context.Context, o NativeSyncOptions, files []string, exc
 				r.AudioStreams = prior.AudioStreams
 				r.CacheSHA = prior.CacheSHA
 				r.AnalysisAudio = prior.AnalysisAudio
+				r.AnalysisStream = prior.AnalysisStream
 				if _, err = os.Stat(prior.LocalSource); err == nil {
 					r.LocalSource = prior.LocalSource
 				}

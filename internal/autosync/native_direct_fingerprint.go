@@ -121,6 +121,8 @@ func directFingerprintIndex(ctx context.Context, records []MediaRecord, out stri
 						continue
 					}
 				}
+				r.selectAnalysisInput(ctx)
+				records[index].AnalysisStream = r.AnalysisStream
 				var preview func([]byte)
 				if open, ok := ctx.Value(fingerprintPCMKey{}).(func(MediaRecord) func([]byte)); ok {
 					preview = open(r)

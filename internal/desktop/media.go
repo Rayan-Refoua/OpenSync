@@ -185,10 +185,7 @@ func command(ctx context.Context, args ...string) (*exec.Cmd, error) {
 	return c, nil
 }
 func acquire(ctx context.Context, slots *mediaLimiter) error { return slots.acquire(ctx) }
-func decode(ctx context.Context, path string, start, duration float64, rate int, consume func([]byte) error) error {
-	return decodeAudio(ctx, path, start, duration, rate, nil, consume)
-}
-func decodeAudio(ctx context.Context, path string, start, duration float64, rate int, inputOptions []string, consume func([]byte) error) error {
+func decodeAudio(ctx context.Context, clip Clip, start, duration float64, rate int, inputOptions []string, consume func([]byte) error) error {
 	if duration <= 0 {
 		return nil
 	}
@@ -196,7 +193,7 @@ func decodeAudio(ctx context.Context, path string, start, duration float64, rate
 	// requested source-time grid instead of sliding it to the first sample.
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", "-ss", strconv.FormatFloat(start, 'f', 9, 64)}
 	args = append(args, inputOptions...)
-	args = append(args, "-i", path, "-t", strconv.FormatFloat(duration, 'f', 9, 64), "-map", "0:a:0", "-vn", "-ac", "2", "-af", fmt.Sprintf("aresample=%d:async=0:first_pts=0", rate), "-ar", strconv.Itoa(rate), "-f", "f32le", "pipe:1")
+	args = append(args, "-i", clip.Source, "-t", strconv.FormatFloat(duration, 'f', 9, 64), "-map", fmt.Sprintf("0:a:%d", clip.Metadata.AnalysisStream), "-vn", "-ac", "2", "-af", fmt.Sprintf("aresample=%d:async=0:first_pts=0", rate), "-ar", strconv.Itoa(rate), "-f", "f32le", "pipe:1")
 	cmd, err := command(ctx, args...)
 	if err != nil {
 		return err
@@ -508,7 +505,7 @@ func (s *Service) serveAudio(ctx context.Context, w http.ResponseWriter, r *http
 		// Decode a guard on both sides so resampler startup/ending transients
 		// stay outside adjoining audition blocks. Keep the grid sample-aligned.
 		decodeStart := math.Max(0, math.Floor((a-.05)*rate)/rate)
-		err := decode(ctx, c.Source, decodeStart, math.Min(c.Duration-decodeStart, b-decodeStart+.05), rate, func(data []byte) error {
+		err := decodeAudio(ctx, c, decodeStart, math.Min(c.Duration-decodeStart, b-decodeStart+.05), rate, nil, func(data []byte) error {
 			for j := 0; j+3 < len(data); j += 4 {
 				pcm = append(pcm, sample(data[j:]))
 			}

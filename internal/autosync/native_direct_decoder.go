@@ -120,7 +120,7 @@ func (s *directDecoder) read(ctx context.Context, r MediaRecord, first, count in
 func (s *directDecoder) open(ctx context.Context, r MediaRecord) error {
 	child, cancel := context.WithCancel(ctx)
 	s.ctx, s.cancel = child, cancel
-	reader, err := tryLibraryPCM(child, r.Source)
+	reader, err := tryLibraryPCM(child, r)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func (s *directDecoder) open(ctx context.Context, r MediaRecord) error {
 	if err != nil {
 		return err
 	}
-	s.command = mediaCommandContext(child, tool, append(analysisAudioArgs(ctx, r.Source), "-f", "s16le", "-")...)
+	s.command = mediaCommandContext(child, tool, append(analysisAudioArgs(ctx, r), "-f", "s16le", "-")...)
 	s.command.Stderr = &s.stderr
 	s.output, err = s.command.StdoutPipe()
 	if err != nil {
@@ -146,8 +146,9 @@ func libraryPCMEnabled() bool {
 }
 
 // A nil reader keeps the executable fallback available before any PCM is used.
-func tryLibraryPCM(ctx context.Context, source string) (io.ReadCloser, error) {
-	if !libraryPCMEnabled() {
+func tryLibraryPCM(ctx context.Context, r MediaRecord) (io.ReadCloser, error) {
+	source := r.Source
+	if r.AnalysisStream != 0 || !libraryPCMEnabled() {
 		return nil, nil
 	}
 	release, err := storageio.Acquire(ctx, source)

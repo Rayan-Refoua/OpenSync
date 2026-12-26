@@ -15,6 +15,7 @@ import (
 )
 
 type MediaRecord struct {
+	AnalysisStream   int               `json:"analysis_stream,omitempty"`
 	ID               string            `json:"id"`
 	Name             string            `json:"name"`
 	Source           string            `json:"source"`

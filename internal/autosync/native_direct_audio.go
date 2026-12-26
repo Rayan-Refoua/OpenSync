@@ -112,7 +112,7 @@ func (d *directAudio) stream(ctx context.Context, r MediaRecord, consume func(io
 	if err := checkSource(r); err != nil {
 		return err
 	}
-	library, err := tryLibraryPCM(ctx, r.Source)
+	library, err := tryLibraryPCM(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -174,12 +174,13 @@ func checkSource(r MediaRecord) error {
 
 // Direct AVIO skips video-only spans in indexed containers. Restrict the
 // seek-heavy path to confirmed SSDs, where the source is opened locally.
-func analysisAudioArgs(ctx context.Context, source string) []string {
+func analysisAudioArgs(ctx context.Context, r MediaRecord) []string {
+	source := r.Source
 	args := []string{"-nostdin", "-v", "error", "-threads", "1"}
 	if analysisSettings(ctx).ReadMode != "buffered" {
 		args = append(args, storageio.DirectMediaArgs(source)...)
 	}
-	return append(args, "-i", source, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000")
+	return append(args, "-i", source, "-map", r.analysisMap(), "-vn", "-ac", "1", "-ar", "16000")
 }
 
 func decodedStream(ctx context.Context, r MediaRecord, first, count int64, consume func(io.Reader) error) error {
@@ -192,7 +193,7 @@ func decodedStream(ctx context.Context, r MediaRecord, first, count int64, consu
 	if err != nil {
 		return err
 	}
-	args := analysisAudioArgs(ctx, r.Source)
+	args := analysisAudioArgs(ctx, r)
 	// Trim AFTER resampling, with an unchanged decoder/resampler origin. Input
 	// seeking can change PCM phase or codec priming and is not used as a shortcut.
 	if count >= 0 {

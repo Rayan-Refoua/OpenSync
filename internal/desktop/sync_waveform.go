@@ -23,7 +23,7 @@ func (s *Service) syncWaveform(record autosync.MediaRecord, dir string, onError 
 	if record.SourceBytes <= 0 || record.SourceMtime <= 0 {
 		return nil
 	}
-	identity, err := peakIdentity(record.Source, record.SourceBytes, record.SourceMtime)
+	identity, err := peakIdentity(record.Source, record.SourceBytes, record.SourceMtime, record.AnalysisStream)
 	if err != nil {
 		return nil
 	}
