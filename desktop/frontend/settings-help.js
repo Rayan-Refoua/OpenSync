@@ -1,4 +1,5 @@
 export const descriptions = {
+  livePreview: ["Display provisional tracks and matching progress during synchronization using shared waveform data.", "Leave on to inspect emerging matches. Disable before a large job to skip intermediate graph solves and timeline redraws. Final verification is unchanged."],
   sourceReview: ["Choose when to inspect recorder groups before acoustic matching.", "Pause on ambiguity for mixed cameras. Always pause if you intend to split or merge groups."],
   searchShortcuts: ["Use supported recorder order to narrow searches in chronological projects.", "Turn this off to investigate missed overlaps when dates or sequencing look unreliable."],
   projectSummaryMarker: ["Add a project summary at the beginning of the Premiere sequence.", "Leave it on for handoff. Turn it off to deliver an unmarked timeline."],

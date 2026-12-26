@@ -13,25 +13,26 @@ import (
 )
 
 type WorkstationSettings struct {
-	ReferenceSource    string                    `json:"referenceSource,omitempty"`
-	UseOriginalAudio   bool                      `json:"useOriginalAudio,omitempty"`
-	QueueUncertain     bool                      `json:"queueUncertain,omitempty"`
-	AutoAudioFallback  bool                      `json:"autoAudioFallback"`
-	SourceReview       string                    `json:"sourceReview"`
-	FileTimePlacement  *bool                     `json:"fileTimePlacement,omitempty"`
-	Analysis           autosync.AnalysisSettings `json:"analysis"`
-	OmitProjectMarker  bool                      `json:"omitProjectMarker"`
-	KeepTrackOrder     bool                      `json:"keepTrackOrder"`
-	TrackLayout        string                    `json:"trackLayout"`
-	MaxResidualMS      float64                   `json:"maxResidualMS"`
-	IncludeProvisional bool                      `json:"includeProvisional"`
-	UnmatchedPolicy    string                    `json:"unmatchedPolicy"`
-	AudioEarlyMS       float64                   `json:"audioEarlyMS"`
-	AudioLateMS        float64                   `json:"audioLateMS"`
-	Mode               string                    `json:"mode"`
-	Resources          desktop.ResourceSettings  `json:"resources"`
-	Shortcuts          map[string]string         `json:"shortcuts"`
-	Layout             MonitorLayout             `json:"layout"`
+	DisableLiveTimeline bool                      `json:"disableLiveTimeline,omitempty"`
+	ReferenceSource     string                    `json:"referenceSource,omitempty"`
+	UseOriginalAudio    bool                      `json:"useOriginalAudio,omitempty"`
+	QueueUncertain      bool                      `json:"queueUncertain,omitempty"`
+	AutoAudioFallback   bool                      `json:"autoAudioFallback"`
+	SourceReview        string                    `json:"sourceReview"`
+	FileTimePlacement   *bool                     `json:"fileTimePlacement,omitempty"`
+	Analysis            autosync.AnalysisSettings `json:"analysis"`
+	OmitProjectMarker   bool                      `json:"omitProjectMarker"`
+	KeepTrackOrder      bool                      `json:"keepTrackOrder"`
+	TrackLayout         string                    `json:"trackLayout"`
+	MaxResidualMS       float64                   `json:"maxResidualMS"`
+	IncludeProvisional  bool                      `json:"includeProvisional"`
+	UnmatchedPolicy     string                    `json:"unmatchedPolicy"`
+	AudioEarlyMS        float64                   `json:"audioEarlyMS"`
+	AudioLateMS         float64                   `json:"audioLateMS"`
+	Mode                string                    `json:"mode"`
+	Resources           desktop.ResourceSettings  `json:"resources"`
+	Shortcuts           map[string]string         `json:"shortcuts"`
+	Layout              MonitorLayout             `json:"layout"`
 }
 type MonitorLayout struct {
 	Position string `json:"position"`

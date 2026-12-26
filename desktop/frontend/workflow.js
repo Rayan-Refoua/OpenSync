@@ -107,6 +107,7 @@ export function projectWorkflow(h) {
       refresh();
     }
     $("sourceBoard").hidden = !sources;
+    $("liveSwitch").hidden = running || !["load","sync"].includes(step);
     $("runActions").hidden = !running && !["sync","load"].includes(step);
     $("sync").hidden = running;
     $("cancel").hidden = !running;
@@ -198,6 +199,13 @@ export function projectWorkflow(h) {
     $("reviewCount").title = "Candidate placements available for inspection";
     $("applyRun").disabled = !!$("sync").disabled || running;
     $("clear").disabled = !s.inputs || running;
+    $("syncRecipe").hidden = running;
+    $("liveBadge").hidden = !(running && project?.live);
+    if (!$("liveBadge").hidden) {
+      const matched = project.clips.filter(c => c.state === "provisional" || c.status === "unresolved_disconnected_group").length;
+      $("liveBadge").textContent = "LIVE DRAFT  ·  " + matched + "/" + project.clips.length + " linked";
+      $("liveBadge").title = "Includes local groups. Positions may change until final verification.";
+    }
     const exporting = s.stage?.startsWith("Exporting ");
     if (changed || transition || count < 0) {
       if (running) show(exporting ? "export" : s.stage === "Re-evaluating saved evidence" ? "history" : "sync");
@@ -213,7 +221,7 @@ export function projectWorkflow(h) {
 
 const categories = {
   sync: {
-    "Recorder grouping": "sourceReview fileTimePlacement searchShortcuts",
+    "Recorder grouping": "livePreview sourceReview fileTimePlacement searchShortcuts",
     "Search depth": "recovery longReferenceHours recoveryReferenceHours",
     "Verification": "minWave minFlux controlRatio controlMargin ambiguityRatio eventToleranceMS",
     "Timing models": "timingProfiles lateRefinement globalTiming",

@@ -276,11 +276,19 @@ func (s *Service) waveFromPeaks(ctx, life context.Context, c Clip, level, tile i
 		return nil, fmt.Errorf("waveform tile outside source")
 	}
 	start := int64(startFloat)
-	identity, err := sourcePeakKey(c)
+	var identity, dir string
+	var err error
+	if c.draft {
+		// Draft rendering may only use PCM already consumed by sync. Even stat calls
+		// on the source volume are unnecessary while the engine owns these files.
+		identity, err = peakIdentity(c.Source, c.Metadata.SourceBytes, c.Metadata.SourceMtime, c.Metadata.AnalysisStream)
+	} else {
+		identity, err = sourcePeakKey(c)
+		dir = projectPeakDir(s.Project())
+	}
 	if err != nil {
 		return nil, err
 	}
-	dir := projectPeakDir(s.Project())
 	out := make([]byte, bins*8)
 	// One tile can touch several source chunks. Hold local references only for
 	// the duration of this request; the shared LRU owns the bounded resident set.
@@ -299,7 +307,12 @@ func (s *Service) waveFromPeaks(ctx, life context.Context, c Clip, level, tile i
 			index := pos / peakChunkSamples
 			if index != heldIndex {
 				key := identity + "\x00" + strconv.FormatInt(index, 10)
-				held, err = s.peaks.load(ctx, life, key, func(job context.Context) (*peakChunk, error) { return s.loadPeakChunk(job, c, index, dir, key) })
+				held, err = s.peaks.load(ctx, life, key, func(job context.Context) (*peakChunk, error) {
+					if c.draft {
+						return nil, errPreviewPaused
+					}
+					return s.loadPeakChunk(job, c, index, dir, key)
+				})
 				if err != nil {
 					return nil, err
 				}

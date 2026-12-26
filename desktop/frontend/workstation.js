@@ -72,6 +72,7 @@ export function setupWorkstation(h) {
   const updateGuide = buildGuide();
   function apply() {
     workflow.plan(config);
+    $("liveTimeline").checked = !config.disableLiveTimeline;
     config.mode ||= "clips";
     $("syncMode").value = config.mode;
     $("syncMode").dispatchEvent(new Event("input"));
@@ -147,6 +148,7 @@ export function setupWorkstation(h) {
     f.elements.eventToleranceMS.value = config.analysis?.verification?.eventToleranceMS || 150;
     f.elements.longReferenceHours.value = config.analysis?.longReferenceHours || 0;
     f.elements.recoveryReferenceHours.value = config.analysis?.recoveryReferenceHours || 0;
+    f.elements.livePreview.checked = !config.disableLiveTimeline;
     f.elements.correctDrift.checked = !config.useOriginalAudio;
     f.elements.projectSummaryMarker.checked = !config.omitProjectMarker;
     f.elements.reverseTrackOrder.checked = !config.keepTrackOrder;
@@ -283,6 +285,7 @@ export function setupWorkstation(h) {
   $("syncSetup").onclick = () => h.action(async () => {
     await load();
     delete setupForm.dataset.edited;
+    setupForm.elements.previewTimeline.checked = !config.disableLiveTimeline;
     setupForm.elements.preset.value = "";
     setupForm.elements.uncertain.options[0].textContent = "Keep current · " + (config.queueUncertain ? "review queue" : config.includeProvisional ? "include in XML" : config.unmatchedPolicy === "separate-sequence" ? "separate sequence" : "flag on timeline");
     setupForm.elements.recorderOrder.options[0].textContent = "Keep current · " + (config.analysis?.disableSearchShortcuts ? "shortcuts off" : "automatic guidance");
@@ -326,6 +329,7 @@ export function setupWorkstation(h) {
     submit.disabled = true;
     try {
       const next = applySyncSetup(config, readSetupAnswers());
+      next.disableLiveTimeline = !setupForm.elements.previewTimeline.checked;
       await h.api().UpdateSettings(next);
       config = next;
       apply();
@@ -361,6 +365,7 @@ export function setupWorkstation(h) {
     try {
       const next = {
         referenceSource: config.referenceSource,
+        disableLiveTimeline: !e.target.elements.livePreview.checked,
         useOriginalAudio: !e.target.elements.correctDrift.checked,
         queueUncertain: config.queueUncertain,
         mode: config.mode,
@@ -516,6 +521,17 @@ export function setupWorkstation(h) {
       h.setProject(await h.api().SelectHistoryRevision($("historyList").value), false);
       $("historyDialog").close();
     });
+  $("liveTimeline").onchange = () => h.action(async () => {
+    const disabled = !$("liveTimeline").checked;
+    await load();
+    const next = { ...config, disableLiveTimeline: disabled };
+    try {
+      await h.api().UpdateSettings(next);
+      config = next;
+    } finally {
+      $("liveTimeline").checked = !config.disableLiveTimeline;
+    }
+  });
   $("syncMode").onchange = () =>
     h.action(async () => {
       const next = { ...config, mode: $("syncMode").value };

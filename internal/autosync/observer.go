@@ -32,7 +32,7 @@ func observe(ctx context.Context, e ProgressEvent) {
 // Previews are disposable. Do not feed draft offsets back to verification
 // or allow a draft graph failure to stop independent recovery.
 func previewEvidence(ctx context.Context, records []MediaRecord, edges []*PairEvidence, reference, detail string) {
-	if ctx.Value(observerKey{}) == nil || ctx.Err() != nil {
+	if !timelineEnabled(ctx) {
 		return
 	}
 	clearEdges := make([]*PairEvidence, 0, len(edges))

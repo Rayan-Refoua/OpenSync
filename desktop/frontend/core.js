@@ -125,6 +125,7 @@ export class TileCache {
           }
         })
         .catch((e) => {
+          if (v.controller?.signal.aborted) return;
           if (e.retry) {
             v.retryAt = Date.now() + 1250;
             setTimeout(() => this.pump(), 1250);
@@ -147,9 +148,12 @@ export class TileCache {
         });
     }
   }
-  clear() {
+  cancelPending() {
     for (const p of this.pending.values()) p.controller?.abort();
     this.pending.clear();
+  }
+  clear() {
+    this.cancelPending();
     for (const v of this.cache.values()) v.value?.close?.();
     this.cache.clear();
     this.bytes = 0;

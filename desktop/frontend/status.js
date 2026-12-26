@@ -13,6 +13,8 @@ export const stages = [
   "Building project and Premiere XML",
 ];
 export function placementLabel(c) {
+  if (c.status?.startsWith("provisional_live_")) return "Live draft · final validation pending";
+  if (c.status === "unresolved_pending_analysis") return "Waiting for acoustic evidence";
   if (c.reviewCount) return c.reviewCount > 1 ? "Competing match candidates" : "Match candidate to review";
   if (c.state === "manual") return "Manually accepted placement";
   if (c.timingBasis === "manual_local_audio_review") return "Manually aligned within a separate group";

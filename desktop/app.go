@@ -375,6 +375,10 @@ func (a *App) startSync(override []string, corrections string) error {
 	out := filepath.Join(root, "OpenSync-"+time.Now().Format("20060102-150405"))
 	ctx, cancel := context.WithCancel(a.ctx)
 	ctx = autosync.WithHiddenMediaWindows(ctx)
+	settings := a.GetSettings()
+	if settings.DisableLiveTimeline {
+		ctx = autosync.WithoutTimelinePreview(ctx)
+	}
 	ctx = autosync.WithProgressObserver(ctx, a.progress)
 	var peakWriteWarning sync.Once
 	ctx = autosync.WithFingerprintPCM(ctx, func(record autosync.MediaRecord) func([]byte) {
@@ -392,13 +396,16 @@ func (a *App) startSync(override []string, corrections string) error {
 	a.outcome = "running"
 	a.stageStarted = time.Now()
 	a.stageCompleted, a.stageTotal = 0, 0
-	a.clipActivity = map[int]string{}
+	a.clipActivity = nil
+	if !settings.DisableLiveTimeline {
+		a.clipActivity = map[int]string{}
+	}
 	a.cancel = cancel
 	a.stage = "Starting synchronization"
 	a.ioProgress = nil
 	a.mu.Unlock()
 	a.log("sync", "Native Go synchronization started · disk cache disabled · "+out)
-	settings := a.GetSettings()
+	previous := a.media.Project()
 	go func() {
 		defer cancel()
 		o := autosync.NativeSyncOptions{Output: out, Name: "OpenSync", Stage: "all", Unsynced: "append", MaxResidualMS: 150}
@@ -436,6 +443,15 @@ func (a *App) startSync(override []string, corrections string) error {
 			}
 			return autosync.NativeSync(ctx, o)
 		}()
+		if err != nil && !settings.DisableLiveTimeline {
+			if p := a.media.Project(); p != nil && p.Path == "" {
+				if previous != nil {
+					copy := *previous
+					previous = &copy
+				}
+				a.media.SetProject(previous)
+			}
+		}
 		a.media.ResumePreview()
 		a.mu.Lock()
 		a.running = false
@@ -487,8 +503,10 @@ func (a *App) progress(e autosync.ProgressEvent) {
 	if e.Kind == "pair" {
 		a.mu.Lock()
 		a.stageCompleted, a.stageTotal = e.Completed, e.Total
-		for _, i := range []int{e.Reference, e.Query} {
-			a.clipActivity[i] = e.Status
+		if a.clipActivity != nil {
+			for _, i := range []int{e.Reference, e.Query} {
+				a.clipActivity[i] = e.Status
+			}
 		}
 		a.mu.Unlock()
 		i := e.Query
@@ -530,7 +548,7 @@ func (a *App) progress(e autosync.ProgressEvent) {
 			}
 			payload.Models = append(payload.Models, autosync.TimeModel{Recording: v.Recording, Component: v.Component, ComponentSize: v.ComponentSize, Offset: v.Start - v.Rate*origin, AudioOrigin: origin, Rate: v.Rate, Error: v.Error, Status: status, Knots: knots, Resolved: !strings.HasPrefix(v.Status, "unresolved")})
 		}
-		a.media.SetProject(desktop.BuildProject(payload))
+		a.media.SetProject(desktop.BuildDraft(payload))
 		a.log(e.Kind, fmt.Sprintf("%d recordings · %s", len(e.Records), e.Detail))
 	}
 }

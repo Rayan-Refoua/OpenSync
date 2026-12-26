@@ -106,7 +106,7 @@ async function action(fn) {
 }
 async function fetchBytes(url, signal) {
   const r = await fetch(url, { signal });
-  if (r.status === 503) throw Object.assign(Error("Preview paused"), { retry: true });
+  if (r.status === 503 || (r.status === 409 && state.project?.live)) throw Object.assign(Error("Preview paused"), { retry: true });
   if (!r.ok) throw Error(await r.text());
   return r.arrayBuffer();
 }
@@ -239,6 +239,30 @@ function moveTrack(from, to) {
   requestDraw();
 }
 
+// Keep the viewport, inspector and resident peak tiles while the same
+// recordings move between draft lanes. Only pending URLs carry a stale generation.
+function updateDraft(p) {
+  const prior = state.project;
+  if (!prior?.live || !p.live || prior.clips.length !== p.clips.length ||
+      p.clips.some((c,i) => c.id !== prior.clips[i].id)) {
+    setProject(p, true);
+    return;
+  }
+  const fitted = state.left === 0 && Math.abs(state.pps - Math.max(.001,(state.width-24)/Math.max(1,prior.duration))) < 1e-8;
+  const audible = new Set([...state.tracks].map(i => prior.tracks[i]?.id));
+  waves.cancelPending();
+  state.project = p;
+  state.generation = p.generation;
+  state.trackOrder = loadTrackOrder(p);
+  state.tracks = new Set(p.tracks.flatMap((track,i) => audible.has(track.id) ? [i] : []));
+  headerStamp = "";
+  $("spacer").style.height = p.tracks.length * ROW + "px";
+  $("counts").textContent = p.clips.length + " recordings · " + p.tracks.length + " lanes · draft";
+  if (state.selected != null && p.clips[state.selected]) inspect(p.clips[state.selected]);
+  if (fitted) fit();
+  else pan(state.left);
+  seek(state.playhead,false);
+}
 function setProject(p, fitView = true) {
   if (!p) return;
   stopPlayback();
@@ -413,6 +437,8 @@ function drawClip(c, row) {
   if (width > 170) {
     const label = c.missing
       ? "MISSING SOURCE"
+      : state.project.live
+        ? c.state === "provisional" ? "DRAFT MATCH" : c.status === "unresolved_disconnected_group" ? "DRAFT GROUP " + c.component : "PENDING"
       : c.reviewCount
         ? `${c.reviewCount} MATCH CANDIDATES`
       : c.status === "manually_accepted"
@@ -438,7 +464,7 @@ function drawClip(c, row) {
   }
   let waveTop = y + 24,
     waveH = height - 28;
-  if (c.video && $("thumbs").checked && width > 45 && !c.missing) {
+  if (!state.project.live && c.video && $("thumbs").checked && width > 45 && !c.missing) {
     const frameH = 34;
     waveTop += frameH;
     waveH -= frameH;
@@ -505,7 +531,7 @@ function drawClip(c, row) {
       tile <= Math.floor(sourceHi / span) && tile * span < c.duration;
       tile++
     ) {
-      const key = `${state.generation}:${c.index}:wave:${level}:${tile}`,
+      const key = `${state.project.live ? "draft" : state.generation}:${c.index}:wave:${level}:${tile}`,
         data = waves.get(
           key,
           waves.cache.has(key)
@@ -542,7 +568,7 @@ function drawClip(c, row) {
         ? "Media offline · Locate media"
         : failed
           ? "Waveform unavailable · inspect activity"
-          : "Loading waveform…",
+          : state.project.live ? "Awaiting shared waveform" : "Loading waveform…",
       x + 7,
       mid + 4,
     );
@@ -550,6 +576,10 @@ function drawClip(c, row) {
   if (!c.audio && width > 70) {
     ctx.fillStyle = "#aab7c3";
     ctx.fillText("No audio stream", x + 7, mid + 4);
+  }
+  if (state.project.live && c.readFraction != null) {
+    ctx.fillStyle = "#67cede";
+    ctx.fillRect(x, y + height - 3, width * c.readFraction, 3);
   }
   if (c.activity && width > 250) {
     ctx.fillStyle = "#e4c383";
@@ -707,7 +737,9 @@ function inspect(c) {
   const note = document.createElement("p");
   note.className = "muted";
   note.textContent =
-    c.reviewCount
+    state.project.live
+      ? "This is a working position. Matches may move or disappear during verification. The saved project replaces this draft when synchronization completes."
+    : c.reviewCount
       ? "Saved acoustic candidates are available. Compare the two recordings and accept a placement or reject individual offsets."
     : c.status === "manually_accepted"
       ? "A reviewer accepted this offset by audition. The decision is stored in this solution revision."
@@ -1221,13 +1253,26 @@ async function poll() {
     if (s.generation && s.generation !== state.generation) {
       const p = await api().GetProject();
       if (epoch !== resetEpoch) return;
-      setProject(p, !state.project || !s.running);
+      if (p?.live) updateDraft(p);
+      else if (p) setProject(p, true);
+    } else if (!s.running && !s.generation && state.project?.live) {
+      clearProject();
     }
     $("retrySelected").disabled = s.running || !state.project?.path;
     $("nextAttention").disabled = s.running || !state.project?.path;
     $("openMatchReview").disabled = s.running || !state.project?.path || !state.project?.manualCandidates?.length;
     let changed = false;
-    if (s.running && state.project) {
+    if (s.running && state.project?.live) {
+      const reads = new Map((s.ioProgress?.files || []).map(f => [f.recording,f]));
+      for (const c of state.project.clips) {
+        const f = reads.get(c.index);
+        const fraction = f?.fraction >= 0 ? f.fraction : null;
+        if (fraction !== c.readFraction) {
+          c.readFraction = fraction;
+          c.activity = f ? "Reading audio · " + Math.round(fraction*100) + "%" : "";
+          changed = true;
+        }
+      }
       for (const [i, text] of Object.entries(s.clipActivity || {})) {
         const c = state.project.clips[Number(i)];
         if (c && c.activity !== text) {

@@ -14,6 +14,7 @@ import (
 )
 
 type Clip struct {
+	draft                bool
 	ReviewCount          int                  `json:"reviewCount,omitempty"`
 	PlacementUncertainty float64              `json:"placementUncertainty,omitempty"`
 	TimingBasis          string               `json:"timingBasis,omitempty"`
@@ -44,6 +45,7 @@ type Track struct {
 	Clips []int  `json:"clips"`
 }
 type Project struct {
+	Live             bool                       `json:"live,omitempty"`
 	SourceGroups     int                        `json:"sourceGroups"`
 	ManualCandidates []autosync.ManualCandidate `json:"manualCandidates"`
 	Name             string                     `json:"name"`
@@ -77,7 +79,16 @@ func LoadProject(path string, queueUncertain ...bool) (*Project, error) {
 // BuildProject keeps binary64 timing and monotonic knots. Disconnected components
 // are appended for display, without claiming that they share a time origin.
 func BuildProject(p autosync.NativePayload, queueUncertain ...bool) *Project {
-	v := &Project{Name: p.Name, FPS: 50, Clips: []Clip{}, Tracks: []Track{}, Graph: p.Graph}
+	return buildView(p, false, queueUncertain...)
+}
+
+// BuildDraft uses sources already inspected by the active sync, without
+// touching the filesystem again on each graph refresh.
+func BuildDraft(p autosync.NativePayload) *Project {
+	return buildView(p, true, true)
+}
+func buildView(p autosync.NativePayload, draft bool, queueUncertain ...bool) *Project {
+	v := &Project{Live: draft, Name: p.Name, FPS: 50, Clips: []Clip{}, Tracks: []Track{}, Graph: p.Graph}
 	v.ManualCandidates = autosync.ManualCandidates(p)
 	reviewCounts := map[int]int{}
 	decisions, _ := p.Graph["manual_candidate_decisions"].(map[string]any)
@@ -114,10 +125,10 @@ func BuildProject(p autosync.NativePayload, queueUncertain ...bool) *Project {
 			state = "validated"
 		}
 		source := r.Source
-		if !exists(source) && exists(r.LocalSource) {
+		if !draft && !exists(source) && exists(r.LocalSource) {
 			source = r.LocalSource
 		}
-		c := Clip{ID: r.ID, Index: i, Name: r.Name, Source: source, Duration: r.Duration, Start: autosync.MapTime(points, 0), End: autosync.MapTime(points, r.Duration), Status: m.Status, State: state, Component: m.Component, Residual: m.Error, Rate: m.Rate, Mapping: points, AudioOrigin: m.AudioOrigin, Video: r.Video != nil, Audio: r.Audio != nil, Missing: !exists(source), Metadata: r}
+		c := Clip{draft: draft, ID: r.ID, Index: i, Name: r.Name, Source: source, Duration: r.Duration, Start: autosync.MapTime(points, 0), End: autosync.MapTime(points, r.Duration), Status: m.Status, State: state, Component: m.Component, Residual: m.Error, Rate: m.Rate, Mapping: points, AudioOrigin: m.AudioOrigin, Video: r.Video != nil, Audio: r.Audio != nil, Missing: !draft && !exists(source), Metadata: r}
 		v.Clips = append(v.Clips, c)
 		v.Clips[len(v.Clips)-1].ReviewCount = reviewCounts[i]
 		if m.Status == "manually_accepted" {

@@ -15,7 +15,7 @@ window.go={main:{App:{
  UpdateSettings:async c=>{window.cfg=c}, StartSync:async()=>window.started=true,
  SelectedInputs:async()=>paths, RemoveInput:async p=>paths=paths.filter(v=>v!==p),
  SelectInputs:async()=>paths=["D:/Camera A/C0001.mov","D:/Camera B/C0002.mp4","D:/Sound/Master.wav"],
- Status:async()=>({inputs:paths.length,events:[],stage:"Ready",visualization:{cacheBytes:0,active:0},running:!!window.started}),
+ GetProject:async()=>structuredClone(window.draft), Status:async()=>({generation:window.draft?.generation,inputs:paths.length,events:[],stage:"Ready",visualization:{cacheBytes:0,active:0},running:!!window.started}),
 }}};
 """
 
@@ -39,7 +39,10 @@ with sync_playwright() as pw:
         page.goto("http://test.local/index.html?test=1")
         page.wait_for_selector("#sourceBoard")
         assert page.evaluate("new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size===document.querySelectorAll('[id]').length")
+        assert page.is_checked("#liveTimeline")
         snap("sources")
+        page.uncheck("#liveTimeline")
+        page.wait_for_function("cfg.disableLiveTimeline===true")
         page.click("#add")
         page.wait_for_selector("#inputList button")
         page.fill("#filterInputs","C0002")
@@ -48,9 +51,11 @@ with sync_playwright() as pw:
         page.fill("#filterInputs","")
         page.click('[data-step="sync"]')
         page.click('button:has-text("Continuous event") >> nth=0')
+        assert not page.is_checked("[name=previewTimeline]")
+        page.check("[name=previewTimeline]")
         snap("guide")
         page.click("#syncSetupForm button:has-text('Apply settings')")
-        page.wait_for_function("cfg.mode==='chronological'")
+        page.wait_for_function("cfg.mode==='chronological' && !cfg.disableLiveTimeline")
         page.click("#syncSettings")
         page.click("#categories button:has-text('Verification')")
         snap("settings")
@@ -83,6 +88,33 @@ with sync_playwright() as pw:
         page.click("#applyRun")
         page.wait_for_selector("#cancel")
         assert page.evaluate("cfg.analysis.verification.minWave===0.315")
+        page.evaluate("""() => {
+          const clip={index:0,id:"one",track:0,name:"CAM 01",duration:20,start:0,end:20,
+            rate:1,status:"unresolved_pending_analysis",state:"unresolved",metadata:{},mapping:[[0,0],[20,20]]};
+          window.draft={live:true,path:"",name:"Live synchronization",generation:10,
+            duration:75,fps:25,tracks:[{id:"A",kind:"video",name:"CAM",clips:[0]}],clips:[clip],graph:{}};
+        }""")
+        page.wait_for_function("opensyncTest.state.generation===10")
+        page.evaluate("""() => {
+          const t=opensyncTest;
+          t.zoom(32);t.pan(4);t.seek(13);t.inspect(t.state.project.clips[0]);
+          window.scaleBefore=t.state.pps;
+          Object.assign(draft.clips[0],{start:10,end:30,mapping:[[0,10],[20,30]],
+              status:"provisional_live_acoustically_supported_not_certified",state:"provisional"});
+          draft.generation++;
+        }""")
+        page.wait_for_function("opensyncTest.state.generation===11")
+        assert page.evaluate("""() => {
+          const s=opensyncTest.state;
+          return s.selected===0 && s.playhead===13 && s.pps===scaleBefore && Math.abs(s.left-4)*s.pps < 1 && s.project.clips[0].start===10
+        }""")
+        assert "1/1 linked" in page.inner_text("#liveBadge")
+        snap("live")
+        page.evaluate("""() => {
+          started=false;draft.live=false;draft.path="completed.opensync";draft.generation++;
+        }""")
+        page.wait_for_selector("[data-step=review][aria-current]")
+        assert page.is_hidden("#liveBadge")
         assert not errors,errors
         print("PASS",out)
     except Exception:

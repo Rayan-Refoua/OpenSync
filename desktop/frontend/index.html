@@ -102,6 +102,8 @@
       >
         Open output folder
       </button><span id="deliveryPolicy"></span></div>
+      <label id="liveSwitch" title="Show draft matches as the engine works. Disable before a run to skip intermediate layouts."><input type="checkbox" id="liveTimeline" checked /> Live timeline</label>
+      <span id="liveBadge" hidden></span>
       <div id="runActions"><button
           id="sync"
           class="primary ui-icon"
@@ -507,7 +509,7 @@
         </div>
         <p id="syncSetupSummary" aria-live="polite"></p>
         <p id="syncSetupError" role="alert"></p>
-        <div class="syncSetupActions"><button id="closeSyncSetup" type="button">Cancel</button><button type="submit" class="primary">Apply settings</button><button type="submit" class="primary" id="applyRun">Apply &amp; synchronize</button></div>
+        <div class="syncSetupActions"><label title="Use existing waveform peaks and show provisional placements during sync"><input type="checkbox" name="previewTimeline" checked /> Live timeline during sync</label><button id="closeSyncSetup" type="button">Cancel</button><button type="submit" class="primary">Apply settings</button><button type="submit" class="primary" id="applyRun">Apply &amp; synchronize</button></div>
       </form>
     </dialog>
     <dialog id="settingsDialog" aria-labelledby="settingsTitle">
@@ -518,6 +520,7 @@
         <div id="settingRows"><p id="noSettings" hidden>No matching controls in this section.</p>
         <section data-settings="workstation"><button type="button" id="resetWorkstation" title="Clear the open timeline and inputs, and restore settings defaults">Reset workspace and settings…</button><button id="restartDebugUI" type="button">Restart with GUI debug</button></section>
         <section data-settings="sync">
+          <label><span>Live timeline during sync</span><input type="checkbox" name="livePreview" checked /></label>
           <label>Source review before synchronization
             <select name="sourceReview">
               <option value="automatic">Automatic</option>

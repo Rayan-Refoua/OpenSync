@@ -9,9 +9,10 @@ import (
 )
 
 type IOFileProgress struct {
-	Name     string  `json:"name"`
-	Fraction float64 `json:"fraction"`
-	ETA      float64 `json:"eta"`
+	Recording int     `json:"recording"`
+	Name      string  `json:"name"`
+	Fraction  float64 `json:"fraction"`
+	ETA       float64 `json:"eta"`
 }
 
 type IOProgress struct {
@@ -48,7 +49,7 @@ func (p *ioReadProgress) report(index int, name string, started time.Time, done,
 		}
 	} else {
 		elapsed := time.Since(started).Seconds()
-		entry := IOFileProgress{Name: name, ETA: -1, Fraction: -1}
+		entry := IOFileProgress{Recording: index, Name: name, ETA: -1, Fraction: -1}
 		if expected > 0 && done > 0 {
 			entry.Fraction = math.Min(1, done/expected)
 			if elapsed >= .25 && done < expected {

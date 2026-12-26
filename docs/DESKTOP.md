@@ -15,6 +15,12 @@ FFmpeg/FFprobe remain external media tools.
 - **Export** writes Premiere XML or OTIO. XML settings control unmatched media, provisional placements, track layout and audio drift. Review the unmatched policy before sending an edit out.
 - **Workstation** groups playback, monitor, background jobs, keyboard and maintenance. Search within each settings window or select Modified only to inspect deviations from defaults. Orange values have individual reset buttons.
 
+### Live timeline
+
+The Live timeline switch in Sources, Synchronize and Guided setup defaults to on. Set it before starting a job. While the engine works, pending recordings and draft matches use the timeline. The linked count includes separate groups. Positions may change as timing and conflicting evidence are checked. Intermediate matches are coalesced approximately once per second during verification and timing analysis. Short jobs may finish between refreshes. Runs carrying manual corrections wait for the filtered graph before displaying matches.
+
+Only waveform peaks already shared by the engine are available during sync. Thumbnail reads and playback remain paused. Switching preview off skips draft layouts and intermediate timeline refreshes. Progress, logs, peak generation, final validation and export continue.
+
 ## Build and run (Windows)
 
 Requires Go 1.23+, FFmpeg/FFprobe on PATH, and WebView2 Runtime. Node is only for

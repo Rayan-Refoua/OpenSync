@@ -338,7 +338,10 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 		return writeJSON(filepath.Join(out, "source-plan.json"), sourceInventory(records))
 	}
 	o.reviewLedger = &ledger
-	observe(ctx, ProgressEvent{Kind: "inventory", Records: records, Total: len(records)})
+	previewEnabled := timelineEnabled(ctx) && len(ledger.Pairs)+len(ledger.Recordings) == 0 && o.Corrections == ""
+	if timelineEnabled(ctx) {
+		observe(ctx, ProgressEvent{Kind: "inventory", Records: records, Total: len(records), Detail: "Source inventory · awaiting acoustic matches"})
+	}
 	if o.ReferenceSource != "" && len(preferredReference(records, o.ReferenceSource)) == 0 {
 		detail := "Preferred reference is outside this input set. Using automatic reference selection."
 		fmt.Println(detail)
@@ -458,13 +461,13 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	defer analyzer.Close()
 	stage = time.Now()
 	progress.set("Verifying candidate pairs")
-	edges, err := analyzer.verify(ctx, pairs, out, "evidence-v2")
+	edges, err := analyzer.verify(draftPass(ctx, previewEnabled, o.ReferenceSource, nil), pairs, out, "evidence-v2")
 	if err != nil {
 		return err
 	}
 	stages["initial_verification_seconds"] = time.Since(stage).Seconds()
 	observe(ctx, ProgressEvent{Kind: "evidence", Stage: "Initial acoustic support", Completed: len(edges), Total: len(pairs)})
-	previewEnabled := len(ledger.Pairs)+len(ledger.Recordings) == 0 && o.Corrections == ""
+
 	if previewEnabled {
 		previewEvidence(ctx, records, edges, o.ReferenceSource, "First acoustic draft · recovery and independent checks pending")
 	}
@@ -508,7 +511,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	}
 	stage = time.Now()
 	progress.set("Verifying recovery candidates")
-	recovered, err := analyzer.verify(ctx, recovery, out, "evidence-recovery-v2", initial)
+	recovered, err := analyzer.verify(draftPass(ctx, previewEnabled, o.ReferenceSource, edges), recovery, out, "evidence-recovery-v2", initial)
 	if err != nil {
 		return err
 	}
@@ -566,7 +569,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	}
 	stage = time.Now()
 	progress.set("Evaluating timing models")
-	profiles, err := analyzer.runProfiles(ctx, out, edges, nil)
+	profiles, err := analyzer.runProfiles(draftPass(ctx, previewEnabled, o.ReferenceSource, edges), out, edges, nil)
 	if err != nil {
 		return err
 	}
@@ -614,7 +617,9 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	}
 	stages["preliminary_anchor_graph_seconds"] = time.Since(graphStarted).Seconds()
 	progress.set("Distributed acoustic search")
-	observe(ctx, ProgressEvent{Kind: "layout", Records: records, Layout: layout, Detail: "Preliminary timing; final graph validation pending"})
+	if previewEnabled {
+		observe(ctx, ProgressEvent{Kind: "layout", Records: records, Layout: layout, Detail: "Preliminary timing; final graph validation pending"})
+	}
 	active, _ := preliminaryGraph["active_edges"].([]int)
 	witnesses := make([]*PairEvidence, 0, len(active))
 	for _, k := range active {
@@ -628,7 +633,7 @@ func NativeSync(ctx context.Context, o NativeSyncOptions) error {
 	if o.Analysis.LateRefinement != "deferred" {
 		lateStarted := time.Now()
 		progress.set("Refining timing models")
-		profiles, err = analyzer.runProfiles(ctx, out, edges, profiles)
+		profiles, err = analyzer.runProfiles(draftPass(ctx, previewEnabled, o.ReferenceSource, preliminary), out, edges, profiles)
 		if err != nil {
 			return err
 		}
@@ -707,6 +712,9 @@ func nativeFinish(records []MediaRecord, edges []*PairEvidence, profiles []Nativ
 	}
 	if len(analyzers) > 0 && o.Analysis.Recovery != "off" {
 		a := analyzers[0]
+		if timelineEnabled(a.ctx) {
+			observe(a.ctx, ProgressEvent{Kind: "layout", Records: records, Layout: layout, Detail: "Timing graph · checking remaining clips"})
+		}
 		found, err := a.retryUnresolved(layout, profiles, distributed, blocked, rejected, predictions, o)
 		if err != nil {
 			return err

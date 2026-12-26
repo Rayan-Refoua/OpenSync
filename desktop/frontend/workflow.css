@@ -128,3 +128,9 @@ main {position:relative}
   .syncSetupActions {padding:8px 0 0}
   #questions {gap:12px}
 }
+#liveSwitch, #liveBadge, #syncSetupForm .syncSetupActions label {display:flex;align-items:center;gap:6px;white-space:nowrap;color:#c3d5df}
+#liveSwitch {margin-left:auto;cursor:pointer}
+#liveSwitch:not([hidden]) ~ #runActions {margin-left:0}
+#liveBadge {margin-left:auto;font:12px Consolas,monospace;color:#f0c071}
+#liveBadge:not([hidden]) + #runActions {margin-left:0}
+#syncSetupForm .syncSetupActions label {margin-right:auto;cursor:pointer}

@@ -194,6 +194,8 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 	if err = workspaceMkdir(a.ctx, folder, 0755); err != nil {
 		return nil, err
 	}
+	draft := startDraftStream(ctx, a.records)
+	defer draft.close()
 	results := make([]NativeProfilePair, len(pairs))
 	errs := make([]error, len(pairs))
 	jobs := make(chan int)
@@ -328,6 +330,22 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 					continue
 				}
 				runPair(i)
+				if draft != nil && errs[i] == nil {
+					var unique *NativeProfile
+					for _, profile := range results[i].Profiles {
+						if profile.Status != "validated_relation" {
+							continue
+						}
+						if unique != nil {
+							unique = nil
+							break
+						}
+						unique = profile
+					}
+					if unique != nil {
+						draft.add(edgeFromProfile(results[i], unique, a.records))
+					}
+				}
 				reportPair(i)
 			}
 		}()

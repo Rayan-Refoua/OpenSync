@@ -241,6 +241,8 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 	errs := make([]error, len(pairs))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
+	draft := startDraftStream(ctx, a.records)
+	defer draft.close()
 	var progressMu sync.Mutex
 	completed := 0
 	var reused atomic.Int64
@@ -251,6 +253,7 @@ func (a *NativeAnalyzer) verify(ctx context.Context, pairs []NativePair, out, na
 		status := "no supported candidate"
 		if results[i] != nil && results[i].Selected != nil {
 			status = "pair supported; final validation pending"
+			draft.add(results[i])
 		}
 		observe(ctx, ProgressEvent{Kind: "pair", Stage: namespace, Completed: completed, Total: len(pairs), Reference: pairs[i].Reference, Query: pairs[i].Query, Status: status})
 	}
