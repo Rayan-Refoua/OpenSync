@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -57,31 +58,52 @@ def main() -> None:
     parser.add_argument("--debug-ui", action="store_true", help="open WebView2 DevTools in the same GUI build")
     parser.add_argument("--build-only", action="store_true", help="build without launching the GUI")
     parser.add_argument("--external-media-tools", action="store_true", help="package the app and CLI without redistributing FFmpeg binaries")
+    parser.add_argument("--output-dir", type=Path, help="parent directory for builds (launcher default: R:/OpenSync-Builds, fallback: release/launcher)")
+    parser.add_argument("--keep-old", action="store_true", help="keep previous builds and use a numbered directory")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("this workflow builds and launches the Windows desktop app")
     if args.project and not args.project.is_file():
         parser.error("--project must name an existing .opensync project file")
 
-    requested_root = RELEASE_DIR / "launcher" if args.local else RELEASE_DIR
-    release_root = requested_root.resolve()
-    if args.local and release_root != requested_root:
-        raise RuntimeError("Refusing to clean a redirected launcher directory")
-    output = (release_root / PACKAGE_NAME).resolve()
-    if output.parent != release_root or output == release_root:
-        raise RuntimeError("Refusing to replace a package outside the repository release directory")
-
-    close_instances()
-    for old_release in release_root.iterdir() if release_root.exists() else ():
-        if old_release.name.startswith("OpenSync-") and (
-            old_release.name.endswith("-windows-x64")
-            or old_release.name.endswith("-windows-x64.zip")
-        ):
-            remove_local_release(old_release, release_root)
+    legacy = RELEASE_DIR / "launcher"
+    default = Path("R:/OpenSync-Builds") if Path("R:/").is_dir() else legacy
+    requested = args.output_dir or (default if args.local else RELEASE_DIR)
+    release_root = requested.absolute()
+    if release_root.resolve() != release_root or release_root == release_root.parent:
+        parser.error("Choose a dedicated build directory without redirects")
+    release_root.mkdir(parents=True, exist_ok=True)
+    output = release_root / PACKAGE_NAME
+    if args.keep_old:
+        number = 1
+        while output.exists() or output.with_suffix(output.suffix + ".zip").exists():
+            number += 1
+            output = release_root / PACKAGE_NAME.replace("-windows-x64", f"-build{number}-windows-x64")
 
     powershell = shutil.which("pwsh") or shutil.which("powershell")
     if not powershell:
         raise RuntimeError("PowerShell is required for the Windows release build")
+    close_instances()
+    if not args.keep_old:
+        roots = [release_root]
+        if args.local and not args.output_dir and legacy != release_root:
+            roots.append(legacy)
+        for folder in roots:
+            if not folder.exists():
+                continue
+            if folder.resolve() != folder:
+                raise RuntimeError(f"Redirected build directory: {folder}")
+            for item in folder.iterdir():
+                if not re.fullmatch(r"OpenSync-\d[\w.-]*-windows-x64(?:\.zip)?", item.name):
+                    continue
+                if item.is_dir() and not (item / "opensync.exe").is_file():
+                    continue
+                if item.is_file() and not item.name.endswith(".zip"):
+                    continue
+                print(f"Removing previous build: {item}", flush=True)
+                remove_local_release(item, folder)
+    if output.exists():
+        raise RuntimeError(f"Output already exists: {output}")
     subprocess.run(
         [
             powershell,
@@ -102,7 +124,7 @@ def main() -> None:
     if not executable.is_file():
         raise RuntimeError(f"Build completed without the desktop executable: {executable}")
     if not args.local:
-        archive_path = release_root / f"{PACKAGE_NAME}.zip"
+        archive_path = release_root / f"{output.name}.zip"
         with zipfile.ZipFile(
             archive_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3, allowZip64=True
         ) as package_zip:
