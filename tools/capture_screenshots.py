@@ -25,9 +25,10 @@ def run(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", action="store_true", help="use the concert artwork and capture the website tour")
+    parser.add_argument("--guide", action="store_true", help="capture the illustrated workflow guide")
     args = parser.parse_args()
     site = ROOT / "docs" / "public" / "studio"
-    output = site if args.site else OUT
+    output = ROOT / "docs" / "public" / "guide" if args.guide else site if args.site else OUT
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="opensync-screenshots-") as tmp:
         work = Path(tmp)
@@ -63,7 +64,7 @@ def main():
             path.parent.mkdir(exist_ok=True)
             if pattern:
                 picture = ["-f", "lavfi", "-i", f"{pattern}=size=480x270:rate=25"]
-                if args.site:
+                if args.site or args.guide:
                     # Each camera uses a different strip of the generated concert scene.
                     top = {"Camera A": 415, "Camera B": 4, "Camera C": 857}[folder]
                     picture = ["-loop", "1", "-i", site / "session.webp"]
@@ -75,7 +76,7 @@ def main():
                     audio,
                     "-t",
                     duration,
-                    *(["-vf", f"crop=704:396:274:{top},scale=640:360"] if args.site else []),
+                    *(["-vf", f"crop=704:396:274:{top},scale=640:360"] if args.site or args.guide else []),
                     "-c:v",
                     "libx264",
                     "-preset",
@@ -124,9 +125,17 @@ def main():
         (work / "manifest.json").write_text(json.dumps({"files": manifest}))
         exe = work / "preview.exe"
         run("go", "build", "-o", exe, "./tools/desktop-preview")
+        source = ["-manifest", str(work / "manifest.json")]
+        if args.guide:
+            cli = work / "opensync-cli.exe"
+            run("go", "build", "-o", cli, "./cmd/opensync")
+            run(cli, "sync", "--files", *(f["path"] for f in manifest),
+                "--reference", manifest[-1]["path"], "--mode", "chronological",
+                "--output", work / "Concert")
+            source = ["-project", str(work / "Concert" / "OpenSync.opensync")]
         address_file = work / "address.txt"
         proc = sp.Popen(
-            [str(exe), "-manifest", str(work / "manifest.json")],
+            [str(exe), *source],
             cwd=ROOT,
             env=dict(os.environ, OPENSYNC_PREVIEW_ADDRESS=str(address_file)),
             stdout=sp.DEVNULL,
@@ -145,6 +154,11 @@ def main():
                 page.on("pageerror", lambda e: print("Page error:", e))
                 page.goto(address + "/?test")
                 page.wait_for_function("window.opensyncTest !== undefined")
+                if args.guide:
+                    from guide_captures import capture_guide
+                    capture_guide(page, output)
+                    browser.close()
+                    return
                 page.evaluate(
                     """async (specs) => {
                     const p=await (await fetch('/test/project')).json();

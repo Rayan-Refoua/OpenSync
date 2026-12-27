@@ -1,5 +1,7 @@
 # Make a synced timeline with OpenSync
 
+For the full illustrated walkthrough, see the [V2 editor guide](./guide/workflow.md). This page collects CLI examples and the detailed chronology rules.
+
 1. Add the original media for one event or production unit. Include the continuous recorder or camera scratch track that spans the most material.
 2. Choose **Clips / takes** for repeats and independent takes, or **Chronological event** for a continuous event recorded in segments.
 3. Synchronize into a new output folder. Review the resulting `.opensync` project before importing the Premiere XML.
@@ -26,7 +28,7 @@ During **Evaluating timing models**, the engine tests candidate offsets, fits ti
 
 ## Review placements before finishing
 
-Use **Next attention** to find unresolved or provisional recordings. Also spot-check clips that are short, nearly silent, recorded far from the source, or in a section with repeated music.
+Use **Review → Needs attention** to find unresolved or provisional recordings. Also spot-check clips that are short, nearly silent, recorded far from the source, or in a section with repeated music.
 
 - **Acoustically supported** means the engine found consistent evidence for the placement. Listen to more than one point in the overlap. For long recordings, check near both ends and around timing knots.
 - **Provisional or chronological** means the placement depends on a hypothesis or metadata. Use it as a starting point for review. The inspector can show the timing basis and estimated uncertainty.
@@ -36,7 +38,7 @@ Compare a sharp sound with a visible event when the distinction matters. In a la
 
 If you find a wrong match, **reject the individual relationship** in the inspector first. This lets other relationships still support the clip. **Reject this placement** when you want that entire recording kept unresolved. Review changes create revisions in `Solutions`. Use **Undo review change** or **Solution history** to compare versions, and keep the original project with the revisions.
 
-Use **Re-evaluate saved evidence** to apply a different mode or recompute the placement from the saved evidence. Use **Resynchronize current recordings** for a fresh search. It carries forward the current revision’s manual rejections. Changing only export settings requires neither operation.
+Use **Revisions → Re-evaluate evidence** to apply a different mode or recompute the placement from the saved evidence. Use **Re-sync current sources** for a fresh search. It carries forward the current revision’s manual rejections. Changing only export settings requires neither operation.
 
 ## Export for Premiere
 
@@ -48,7 +50,7 @@ Set **Unmatched media in Premiere** according to who will use the timeline:
 - **Append disabled** keeps unresolved material in the main sequence without enabling those clips.
 - **Omit from timeline** leaves unresolved clips out of the XML. The saved OpenSync project still retains them.
 
-Set **Allowed audio lead** and **Allowed audio lag** in Workstation Settings. Defaults are **50 ms lead** and **70 ms lag**. A supported standalone recorder whose modeled timing exceeds the applicable tolerance can get a corrected 24-bit WAV beside the original, with a filename ending in `_driftCorrection.wav`. Premiere XML points to that file at normal playback speed. Keep the corrected WAV accessible with the other media. Its source folder must be writable and support hard links, as NTFS does. Video remains at native playback speed. The exporter may split a drifting video into segments to approximate its timing without changing its speed.
+Set **Allowed audio lead** and **Allowed audio lag** in Export → XML settings → Audio drift. Defaults are **50 ms lead** and **70 ms lag**. A supported standalone recorder whose modeled timing exceeds the applicable tolerance can get a corrected 24-bit WAV beside the original, with a filename ending in `_driftCorrection.wav`. Premiere XML points to that file at normal playback speed. Keep the corrected WAV accessible with the other media. Its source folder must be writable and support hard links, as NTFS does. Video remains at native playback speed. The exporter may split a drifting video into segments to approximate its timing without changing its speed.
 
 Use **Export XML** from the project bar to export the revision you reviewed. Import the resulting XML into Premiere and verify media links, the start and end of long recordings, any corrected WAVs, and the unresolved section. Structural validation checks the XML and source ranges. Playback in Premiere is the final check for the edit.
 
@@ -65,11 +67,11 @@ For a reviewed revision, pass the revision’s `.opensync` path to `export`. Ope
 
 ## Override automatic decisions
 
-Open **Options** beside **Synchronize** for recovery, verification, file-time placement, and analysis resource limits. Open **Options** beside **Export XML** for track layout, unmatched media, and drift correction. Export options apply both to the XML created during synchronization and to later exports. **Workstation** holds playback, preview, and keyboard preferences.
+Open **Synchronize → Engine settings** for recovery, verification, file-time placement, and analysis resource limits. Open **Export → XML settings** for track layout, unmatched media, and drift correction. Export options apply both to the XML created during synchronization and to later exports. **Workstation** holds playback, preview, and keyboard preferences.
 
 | Control | CLI | Effect |
 | --- | --- | --- |
-| Acoustic recovery | `--recovery off\|quick\|balanced\|deep` | **Balanced** is the default. Quick searches fewer references for short unresolved clips. Deep searches more references. Off skips the distributed search after normal acoustic matching and verification. |
+| Acoustic recovery | `--recovery off\|quick\|balanced\|deep\|forensic` | **Balanced** is the default. Quick searches fewer references for short unresolved clips. Deep searches more references. Forensic searches all eligible distributed pairs. Off skips the distributed search after normal acoustic matching and verification. |
 | Long-reference search budget | `--long-reference-hours N` | Sets the combined duration of reference material examined across the extra long-reference searches. This is media duration, not wall-clock time. Zero uses the preset limit (25 hours quick, 150 balanced, 300 deep). |
 | Analysis input | `--read-mode auto\|buffered` | Auto uses direct reads for supported MP4/MOV analysis on confirmed SSDs. Buffered forces the ordinary FFmpeg input path. |
 | Fingerprint readers | `--readers auto\|serial\|parallel` | Auto measures and adapts. Serial uses one reader, and parallel allows two. Applies to no-cache fingerprinting. The existing HDD scheduler still controls physical disk reads. |
@@ -80,9 +82,9 @@ Open **Options** beside **Synchronize** for recovery, verification, file-time pl
 
 Run `opensync-cli.exe sync -h` for all sync options or `opensync-cli.exe export -h` for export options. A broader search can find more candidates for verification. It does not reduce the evidence required to accept them.
 
-### File time Based placement
+### Allow file-time estimates
 
-In **Chronological event**, enable **File time Based placement** before syncing. For an open project, choose **Project actions → Re-evaluate saved evidence** to create a revision using the switch. Magenta clips marked **CHRONOLOGICAL ESTIMATE** are candidates for editorial review. The inspector carries the timing basis and estimated uncertainty. Clips / takes always skips this pass. The CLI equivalent is `sync --mode chronological --file-time-placement=true`. Set it to `false` for an acoustic-only comparison.
+In **Chronological event**, enable **Allow file-time estimates** before syncing. For an open project, choose **Revisions → Re-evaluate evidence** to create a revision using the switch. Magenta clips marked **CHRONOLOGICAL ESTIMATE** are candidates for editorial review. The inspector carries the timing basis and estimated uncertainty. Clips / takes always skips this pass. The CLI equivalent is `sync --mode chronological --file-time-placement=true`. Set it to `false` for an acoustic-only comparison.
 
 For a missing B between acoustically placed A and C, the engine combines these strategies:
 
@@ -97,6 +99,6 @@ For a missing B between acoustically placed A and C, the engine combines these s
 
 Manual rejections, competing acoustic events and internally synchronized groups take precedence. This version requires an acoustic neighbor on both sides of B.
 
-**Add chronological placements** applies this pass directly to the open timeline. Select Chronological event and enable File time Based placement. The button uses the current revision, retains existing placements, and creates a child revision when it finds additional estimates. The same operation is available through `opensync-cli.exe revise OpenSync.opensync --mode chronological --add-chronological`.
+**Revisions → Add date estimates** applies this pass directly to the open timeline. Select Chronological event and enable Allow file-time estimates. The button uses the current revision, retains existing placements, and creates a child revision when it finds additional estimates. The same operation is available through `opensync-cli.exe revise OpenSync.opensync --mode chronological --add-chronological`.
 
 For each timestamp source the engine subtracts the relevant clip duration from the timestamp interval between neighbors. Start timestamps use the earlier clip duration and completion timestamps use the later one. Both consecutive boundaries within one second of zero idle time earn the `duration_confirmed` timing basis when the acoustic anchors also agree. An overlap beyond one second, or idle time exceeding the greater of two seconds and twice the relevant duration, breaks that timestamp hypothesis. A real recording pause can therefore prevent placement across the break. Other clocks and acoustic relationships are evaluated independently.

@@ -56,6 +56,36 @@ def capture(page):
                     "-c:v","libwebp","-q:v","94",ART / "tracks.webp"],check=True)
 
 
+def check_guide(page):
+    page.wait_for_selector(".vp-doc h1")
+    page.evaluate("document.querySelectorAll('figure img').forEach(img=>img.loading='eager')")
+    page.wait_for_function("Array.from(document.querySelectorAll('figure img')).every(img=>img.naturalWidth>0)")
+    figures = page.locator("figure.guide-shot")
+    assert figures.count() >= 29
+    assert figures.evaluate_all("els=>els.every(f=>f.querySelector('img').alt && f.querySelector('img').src===f.querySelector('a').href)")
+    assert page.evaluate("Array.from(document.querySelectorAll('.vp-doc a[href^=\"#\"]')).every(a=>document.getElementById(a.hash.slice(1)))")
+    for section in ("sources","synchronize","review","revisions","export","drift"):
+        assert page.locator("#"+section).count()==1,section
+    for width in [1440,390,320]:
+        page.set_viewport_size({"width":width,"height":920})
+        page.wait_for_timeout(300)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),width
+        assert page.evaluate("Array.from(document.querySelectorAll('figure img')).every(img=>img.getBoundingClientRect().right<=innerWidth+1)")
+        page.screenshot(path=OUT / f"guide-{width}.jpg",quality=88)
+    page.set_viewport_size({"width":1440,"height":950})
+    for section in ("synchronize","review","export"):
+        page.locator("#"+section).evaluate("e=>e.scrollIntoView({block:'start'})")
+        page.wait_for_timeout(250)
+        page.screenshot(path=OUT / ("guide-"+section+".jpg"),quality=89)
+    with page.expect_popup() as popup:
+        page.locator('figure.guide-shot a[href$="review.webp"]').click()
+    enlarged = popup.value
+    enlarged.wait_for_load_state()
+    assert enlarged.locator("img").evaluate("img=>img.naturalWidth") >= 1400
+    enlarged.close()
+    print("Guide screenshots", figures.count())
+
+
 def check(url, refresh):
     errors = []
     with sync_playwright() as pw:
@@ -103,7 +133,7 @@ def check(url, refresh):
             elif link.startswith("/OpenSync/"):
                 assert page.request.get(url + link[10:]).ok,link
         page.locator('nav a[href*="workflow"]').click()
-        page.wait_for_selector(".vp-doc h1")
+        check_guide(page)
         print("Guide", page.title())
         static = browser.new_page(java_script_enabled=False)
         static.goto(url)

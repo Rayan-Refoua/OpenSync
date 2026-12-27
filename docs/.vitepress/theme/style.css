@@ -10,3 +10,24 @@
   --vp-c-bg: #11171d;
   --vp-c-bg-alt: #171e25;
 }
+
+/* Give workstation captures more room without widening the other guides. */
+.VPDoc.has-aside .content-container:has(.guide-shot) {
+  max-width: 860px;
+}
+.VPDoc:has(.guide-shot) .outline-link {
+  white-space: normal;
+  line-height: 1.45;
+  padding-block: 5px;
+}
+.VPDoc:has(.guide-shot) .vp-doc table {
+  width: 100%;
+  display: table;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .VPDoc:has(.guide-shot) .vp-doc table {
+    display: block;
+    overflow-x: auto;
+  }
+}

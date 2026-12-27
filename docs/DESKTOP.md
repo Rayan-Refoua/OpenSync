@@ -80,26 +80,25 @@ build; installer and file associations are not implemented yet.
   have severity filtering and links to recordings. Panels resize/collapse.
 
 This is a synchronization/review workstation, not yet a manual timeline editor.
-Project actions can export the currently opened result to a new Premiere XML
-folder. Unresolved clips are appended; advanced export settings remain in the CLI.
+Export writes Premiere XML or OTIO from the active revision. XML settings control unmatched media, provisional placements, track layout and drift correction.
 
 ## Review workflow (2026-11-16)
 
 - Choose Clips / takes (default) or Chronological event in the header. The latter
   enables bounded, explicitly provisional metadata estimates. Changing the selector
   affects the next sync or explicit re-evaluation, not an already opened timeline.
-- Next attention visits unresolved/provisional recordings. The inspector can reject
+- Review → Needs attention lists unresolved and provisional recordings. The inspector can reject
   a recording's placement or reject a particular relationship, and restore either.
-- Project actions → Re-evaluate saved evidence solves the saved relationships in
+- Revisions → Re-evaluate evidence solves the saved relationships in
   the selected mode without extracting audio. It retains manual rejections and
   conservatively drops old provisional acoustic proposals whose graph may change.
-  It cannot discover hypotheses missing from the saved evidence; use Resynchronize
-  current recordings for fresh analysis, which automatically carries corrections.
+  It cannot discover hypotheses missing from the saved evidence; use Re-sync
+  current sources for fresh analysis, which automatically carries corrections.
 - Review changes create immutable `.opensync` revisions in `Solutions` beside the
   original project. Undo opens the parent revision; Solution history opens any
   saved revision or the original. Keep the original project and Solutions folder
   together: revisions reference its integrity-checked evidence rather than copying it.
-- Export current result saves a new XML from the opened revision. Open output folder
+- Export XML saves a new XML from the opened revision. Open output folder
   opens the original project directory, including Solutions. Rejections are explicit
   project state, not a hidden global rule affecting unrelated new projects.
 - Corrections bind to recording IDs and source size/modification time. Fresh analysis

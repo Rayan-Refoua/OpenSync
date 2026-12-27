@@ -15,7 +15,8 @@ The repository's existing Markdown documents remain available alongside this gui
 
 ## Workflows and delivery
 
-- [Make a synced timeline](../SYNC-TIMELINE.md)
+- [Illustrated V2 editor guide](./workflow.md)
+- [Timeline and CLI notes](../SYNC-TIMELINE.md)
 - [Desktop](../DESKTOP.md)
 - [Component and chronology](../COMPONENT-AND-CHRONOLOGY.md)
 - [Delivery policy](../DELIVERY-POLICY.md)

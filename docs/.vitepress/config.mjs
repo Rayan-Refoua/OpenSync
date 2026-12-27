@@ -57,7 +57,7 @@ export default defineConfig({
     sidebar: [
       { text: 'Start here', items: [
         { text: 'Overview', link: '/' },
-        { text: 'Synchronization workflow', link: '/guide/workflow' },
+        { text: 'Editor guide · V2', link: '/guide/workflow' },
         { text: 'Terms and evidence', link: '/guide/terms' }
       ] },
       { text: 'How OpenSync works', items: [

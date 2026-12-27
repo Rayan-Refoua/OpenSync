@@ -19,7 +19,7 @@ const wave = Array.from({ length: 260 }, (_, i) => {
 }).join('')
 </script>
 <template>
-  <section class="wrap drift enter">
+  <section id="clock-drift" class="wrap drift enter">
     <div>
       <div class="eyebrow"><Timer /> Clock drift</div>
       <h2>In sync at the start.<br />What about the encore?</h2>

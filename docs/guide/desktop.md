@@ -1,5 +1,7 @@
 # Desktop workstation
 
+Start with the [illustrated V2 editor guide](./workflow.md) for a complete session.
+
 The Windows workstation combines source selection, synchronization settings, a multitrack waveform timeline, multicamera monitoring, an inspector, diagnostics, and project history. Waveform peaks are visualization data and do not constitute synchronization evidence.
 
 On Windows x64, the workstation checks for FFmpeg and FFprobe at startup. When either tool is missing, **Media tools setup** can download and install both for your account. The first setup uses aria2c and shows bytes, speed, ETA, and active connections. You can cancel, retry, or install the tools yourself and choose **Check again**. Managed tools live under `%LOCALAPPDATA%\OpenSync\media-tools` and are available to the desktop and CLI without changing PATH. Existing packaged tools and tools on PATH are detected on launch.

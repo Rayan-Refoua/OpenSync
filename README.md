@@ -26,7 +26,7 @@ The project combines a native synchronization engine with a desktop timeline for
 
 ---
 
-[Explore the workstation](https://rayan-refoua.github.io/OpenSync/) | [Read the workflow guide](https://rayan-refoua.github.io/OpenSync/guide/workflow.html)
+[Explore the workstation](https://rayan-refoua.github.io/OpenSync/) | [Read the illustrated V2 editor guide](https://rayan-refoua.github.io/OpenSync/guide/workflow.html)
 
 ## Screenshots
 
