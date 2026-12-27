@@ -86,6 +86,44 @@ def check_guide(page):
     print("Guide screenshots", figures.count())
 
 
+def check_motion(browser, url, errors):
+    page = browser.new_page(viewport={"width":1440,"height":920}, reduced_motion="no-preference")
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(6000)
+    page.goto(url)
+    grid = page.locator(".engineGrid")
+    diagrams = grid.locator("article svg")
+    page.evaluate("document.documentElement.style.scrollBehavior='auto'")
+    grid.evaluate("e=>e.scrollIntoView({block:'center'})")
+    page.wait_for_selector(".engineGrid article svg.visible")
+    assert diagrams.evaluate_all("els=>els.every(e=>e.getAnimations({subtree:true}).some(a=>a.playState==='running'))")
+    for t in (550, 2100, 3600, 5100):
+        grid.evaluate("(e,t)=>e.getAnimations({subtree:true}).forEach(a=>a.currentTime=t)",t)
+        page.wait_for_timeout(90)
+        grid.screenshot(path=OUT / f"engine-{t}.jpg",quality=95)
+    toggle = grid.locator(".motionToggle")
+    toggle.click()
+    page.wait_for_timeout(120)
+    assert "Resume" in toggle.inner_text()
+    assert grid.evaluate("e=>e.getAnimations({subtree:true}).filter(a=>a instanceof CSSAnimation).every(a=>a.playState!=='running')")
+    toggle.click()
+    assert diagrams.evaluate_all("els=>els.every(e=>e.getAnimations({subtree:true}).some(a=>a.playState==='running'))")
+    page.evaluate("window.scrollTo(0,0)")
+    page.wait_for_selector(".engineGrid article svg.visible",state="detached")
+    assert grid.evaluate("e=>e.getAnimations({subtree:true}).filter(a=>a instanceof CSSAnimation).every(a=>a.playState!=='running')")
+    page.set_viewport_size({"width":390,"height":844})
+    diagrams.nth(1).evaluate("e=>e.scrollIntoView({block:'center'})")
+    page.wait_for_selector(".signals.visible")
+    page.wait_for_timeout(800)
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.screenshot(path=OUT / "engine-mobile.jpg",quality=94)
+    page.emulate_media(reduced_motion="reduce")
+    assert not toggle.is_visible()
+    assert grid.evaluate("e=>e.getAnimations({subtree:true}).every(a=>!(a instanceof CSSAnimation))")
+    page.close()
+    print("Engine diagrams: entrance, pause, offscreen and reduced motion passed")
+
+
 def check(url, refresh):
     errors = []
     with sync_playwright() as pw:
@@ -138,9 +176,13 @@ def check(url, refresh):
         static = browser.new_page(java_script_enabled=False)
         static.goto(url)
         assert static.locator("h1").is_visible()
+        assert static.locator(".engineGrid article svg").count() == 3
+        assert static.locator(".spec").evaluate("el=>getComputedStyle(el).opacity==='1'")
+        assert not static.locator(".motionToggle").is_visible()
         assert static.locator("table tr").count()==7
         assert static.locator(".poster").evaluate("e=>e.naturalWidth") or refresh
         static.screenshot(path=OUT / "fallback.jpg")
+        check_motion(browser, url, errors)
         browser.close()
     assert not errors,errors
 

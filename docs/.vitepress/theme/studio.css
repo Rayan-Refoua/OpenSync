@@ -527,7 +527,7 @@ body:has(.studio dialog[open]) {
 .studio .engineGrid article {
   border-top: 1px solid var(--line);
 }
-.studio .engineGrid svg {
+.studio .engineGrid article svg {
   width: 90%;
   margin: 30px auto 43px;
   overflow: visible;
@@ -1108,7 +1108,7 @@ body:has(.studio dialog[open]) {
     width: 100%;
     margin-top: 18px;
   }
-  .studio .engineGrid svg {
+  .studio .engineGrid article svg {
     max-width: 300px;
     margin: 20px auto;
   }
