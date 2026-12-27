@@ -85,6 +85,35 @@ func TestRegressionAndReadinessGatesDiffer(t *testing.T) {
 	}
 }
 
+func TestProductionRelativePaths(t *testing.T) {
+	if os.Getenv("OPENSYNC_INTEGRATION") != "1" {
+		t.Skip("requires FFmpeg")
+	}
+	root := t.TempDir()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(cwd); err != nil {
+			t.Error(err)
+		}
+	})
+	fixtures, err := syntheticbench.GenerateTiming("timing", 120)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := productionTiming("acceptance", "timing", fixtures[0])
+	for _, c := range result.Checks {
+		if c.Status != "pass" {
+			t.Fatal(c)
+		}
+	}
+}
+
 func TestProductionFailureStopsBothGates(t *testing.T) {
 	r := Report{Production: []productionRun{{Checks: []Check{{Status: "fail"}}}}}
 	Summarize(&r)

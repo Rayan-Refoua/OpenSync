@@ -80,7 +80,11 @@ func runProduction(out string, sources ...string) (*productionOutput, error) {
 				if placement.Derivative != nil {
 					name = *placement.Derivative
 				}
-				if !paths[strings.ToLower(filepath.ToSlash(name))] {
+				absolute, err := filepath.Abs(name)
+				if err != nil {
+					return nil, err
+				}
+				if !paths[strings.ToLower(filepath.ToSlash(absolute))] {
 					return nil, fmt.Errorf("missing XML audio reference for %s", name)
 				}
 				found = true
