@@ -136,8 +136,16 @@ async function copyCommand() {
           <tr>
             <th scope="col">Workflow</th>
             <th scope="col"><img :src="withBase('/mark.svg')" width="27" alt="" /> OpenSync</th>
-            <th scope="col">PluralEyes</th>
-            <th scope="col">Syncaila 3</th>
+            <th scope="col">
+              <a href="https://www.maxon.net/en/product-detail/red-giant/pluraleyes" rel="external">
+                <img :src="withBase('/studio/pluraleyes.png')" width="27" height="27" alt="" /> PluralEyes
+              </a>
+            </th>
+            <th scope="col">
+              <a href="https://syncaila.com/" rel="external">
+                <img :src="withBase('/studio/syncaila.png')" width="27" height="27" alt="" /> Syncaila 3
+              </a>
+            </th>
           </tr>
         </thead>
         <tbody>

@@ -735,6 +735,18 @@ body:has(.studio dialog[open]) {
   background: #366de41f;
   color: #deeaff;
 }
+.studio thead a {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  min-height: 36px;
+  gap: 5px;
+}
+.studio thead a:hover {
+  color: var(--aqua);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .studio th img {
   display: inline;
   vertical-align: middle;

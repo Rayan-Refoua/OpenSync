@@ -91,6 +91,12 @@ def check_motion(browser, url, errors):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(6000)
     page.goto(url)
+    headers = page.locator("#compare thead a")
+    assert headers.count() == 2
+    for link in headers.all():
+        assert "nofollow" not in (link.get_attribute("rel") or "")
+        link.locator("img").evaluate("img=>img.decode()")
+    page.locator("#compare thead").screenshot(path=OUT / "compare.jpg")
     grid = page.locator(".engineGrid")
     diagrams = grid.locator("article svg")
     page.evaluate("document.documentElement.style.scrollBehavior='auto'")
