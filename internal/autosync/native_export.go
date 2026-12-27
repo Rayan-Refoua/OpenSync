@@ -278,7 +278,7 @@ func nativePlacements(p *NativeProject, o NativeExportOptions) ([]NativePlacemen
 				if budget < .03 {
 					m.Status = "unresolved_timing_uncertainty"
 				} else {
-					keyData, _ := json.Marshal([]any{r.ID, r.SourceBytes, r.SourceMtime, r.CacheSHA, points})
+					keyData, _ := json.Marshal([]any{"clock-render-v2", r.ID, r.SourceBytes, r.SourceMtime, r.CacheSHA, points})
 					target := strings.TrimSuffix(r.Source, filepath.Ext(r.Source)) + "_" + shaBytes(keyData)[:12] + "_driftCorrection.wav"
 					if _, err := os.Stat(target); os.IsNotExist(err) {
 						if err = renderMappedAudio(context.Background(), r, points, target); err != nil {
