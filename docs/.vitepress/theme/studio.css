@@ -1165,3 +1165,47 @@ body:has(.studio dialog[open]) {
     transition: none !important;
   }
 }
+
+.studio .playback {
+  display: grid;
+  grid-template-columns: 1fr 40%;
+  gap: 7%;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.studio .playback h3 { margin: 30px 0 8px; font-size: 21px }
+.studio .playback p { max-width: 62ch; font-size: 16px }
+.studio .playback h2 + p { margin-top: 20px; font-size: 19px }
+.studio .playback .rawNote { font-size: 14px; margin-top: 16px; color: #b7c8df }
+.studio .monitorShot {
+  position: relative;
+  aspect-ratio: 512 / 868;
+  max-width: 460px;
+  justify-self: center;
+}
+.studio .monitorShot img {
+  position: absolute;
+  width: 312.5%;
+  max-width: none;
+  left: -156.25%;
+  top: -14%;
+  animation: none;
+}
+.studio .monitorShot span {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #070e19e0;
+  font-size: 13px;
+}
+@media (max-width: 1050px) {
+  .studio .bar nav { gap: 14px }
+}
+@media (max-width: 760px) {
+  .studio .playback { grid-template-columns: 1fr; gap: 36px }
+}

@@ -30,6 +30,7 @@ const media = (name) => withBase('/studio/' + name)
 const guide = (name) => withBase('/guide/' + name + '.html')
 const navigation = [
   ['Workstation', 'tour'],
+  ['Playback', 'playback'],
   ['Engine', 'engine'],
   ['Performance', 'performance'],
   ['Compare', 'compare'],
@@ -209,6 +210,37 @@ onBeforeUnmount(() => {
           <p aria-live="polite">{{ shot.text }}</p>
           <small>Preview 2 · Generated demo media</small>
         </div>
+      </section>
+      <section id="playback" class="wrap block playback">
+        <div class="enter">
+          <div class="eyebrow"><MonitorPlay /> Multicamera playback</div>
+          <h2>One playhead.<br />Every angle in sync.</h2>
+          <p>
+            Watch the same beat from every active camera before you export. Scrub to a drum hit,
+            pin the stage camera and compare the other angles against the field recorder.
+          </p>
+          <h3>Playback waits for the cameras</h3>
+          <p>
+            All feeds follow the same timeline clock. OpenSync buffers them together, corrects
+            small timing differences and pauses for a shared refill when a feed runs low.
+            If the refill times out, playback stops. Each tile shows its timing difference and buffer.
+          </p>
+          <h3>Live proxies from your originals</h3>
+          <p>
+            With supported 4K footage, OpenSync builds lightweight H.264 previews in RAM as you watch.
+            A 16:9 camera plays at 640 × 360 in the monitor, with the original frame timing.
+            Your export references the full-resolution video.
+          </p>
+          <p class="rawNote">
+            Camera RAW playback depends on decoder support. If your format fails to decode,
+            use a compatible transcode with matching frame timing and audio.
+          </p>
+          <a class="more" :href="guide('workflow')+'#monitor-and-audition'">Monitor and audition guide <ArrowUpRight /></a>
+        </div>
+        <button class="frame monitorShot" @click="expand(tour[0])" aria-label="Open the full multicamera timeline">
+          <img :src="withBase('/guide/timeline.webp')" alt="Three concert cameras at the same playhead with source times and buffer indicators" loading="lazy" width="1600" height="1020" />
+          <span><Expand /> Full timeline</span>
+        </button>
       </section>
       <Engine @expand="expand(tour[2])" />
       <Drift />
