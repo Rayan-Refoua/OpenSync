@@ -243,7 +243,7 @@ func TestNativeResumePreservesSavedInventoryOrder(t *testing.T) {
 	}
 }
 func TestNativePythonIdentityCodec(t *testing.T) {
-	got, err := pythonJSON(map[string]any{"unicode": "ع\u2028😀", "offset": 1e-7, "large": 12345678.5, "zero": 0.0, "votes": 6})
+	got, err := pythonJSON(map[string]any{"unicode": "\u0639\u2028😀", "offset": 1e-7, "large": 12345678.5, "zero": 0.0, "votes": 6})
 	want := "{\"large\": 12345678.5, \"offset\": 1e-07, \"unicode\": \"\\u0639\\u2028\\ud83d\\ude00\", \"votes\": 6, \"zero\": 0.0}"
 	if err != nil || string(got) != want {
 		t.Fatalf("legacy identity bytes differ: %s (%v)", got, err)
@@ -265,11 +265,11 @@ func TestNativeLegacyArrayCacheAndDigest(t *testing.T) {
 	}
 }
 func TestNativeCanonicalUnicodeCompatibility(t *testing.T) {
-	data, err := canonicalJSON(map[string]any{"x": "<>&ع\u2028\u2029", "literal": `\u2028`})
+	data, err := canonicalJSON(map[string]any{"x": "<>&\u0639\u2028\u2029", "literal": `\u2028`})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "{\"literal\":\"\\\\u2028\",\"x\":\"<>&ع\u2028\u2029\"}"
+	want := "{\"literal\":\"\\\\u2028\",\"x\":\"<>&\u0639\u2028\u2029\"}"
 	if string(data) != want {
 		t.Fatalf("canonical unicode changed: %q", data)
 	}
