@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import Drift from './Drift.vue'
+import PlaybackDemo from './PlaybackDemo.vue'
 import Engine from './Engine.vue'
 import Delivery from './Delivery.vue'
 import '@fontsource/ibm-plex-mono/latin-500.css'
@@ -237,10 +238,7 @@ onBeforeUnmount(() => {
           </p>
           <a class="more" :href="guide('workflow')+'#monitor-and-audition'">Monitor and audition guide <ArrowUpRight /></a>
         </div>
-        <button class="frame monitorShot" @click="expand(tour[0])" aria-label="Open the full multicamera timeline">
-          <img :src="withBase('/guide/timeline.webp')" alt="Three concert cameras at the same playhead with source times and buffer indicators" loading="lazy" width="1600" height="1020" />
-          <span><Expand /> Full timeline</span>
-        </button>
+        <PlaybackDemo @expand="expand(tour[0])" />
       </section>
       <Engine @expand="expand(tour[2])" />
       <Drift />
