@@ -619,10 +619,10 @@ body:has(.studio dialog[open]) {
   background-color: #080d18ca;
 }
 .studio .hardware {
-  grid-template-columns: 44% 50%;
+  display: block;
   position: relative;
   isolation: isolate;
-  padding: 4%;
+  padding: 3%;
   border: 1px solid #b2d8ff2b;
   border-radius: 21px;
   background: radial-gradient(ellipse at 75% 50%, #133e5b70, transparent 58%), #0c1320;
@@ -636,88 +636,21 @@ body:has(.studio dialog[open]) {
   margin-top: 28px;
 }
 .studio .hardware p {
-  min-height: 8.25em;
+  max-width: 90ch;
+  min-height: 0;
+  font-size: 15px;
 }
-.studio .schema,
-.studio .chip,
-.studio .workers div {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
+.studio .hardware h3 {
+  margin-top: 16px;
 }
-.studio .schema {
-  gap: 0;
-  animation: openShot 0.3s ease-out;
-  font: var(--mono);
-  font-size: 13px;
-}
-.studio .workers,
-.studio .diskStack,
-.studio .flow {
-  display: grid;
-  gap: 12px;
-}
-.studio .chip,
-.studio .workers div {
-  border-radius: 11px;
-  background: linear-gradient(130deg, #d9ebff15, #408fff08);
-  border: 1px solid #78c9ff57;
-  color: #a6e8ff;
-  padding: 13px 15px;
-  white-space: nowrap;
-  box-shadow:
-    inset 0 1px #effaff18,
-    0 8px 22px #0003;
-}
-.studio .chip {
-  flex-direction: column;
-  min-width: 88px;
-  padding: 18px;
-}
-.studio .chip svg {
-  width: 30px;
-  height: 30px;
-}
-.studio .ram {
-  color: #b4adff;
-  border-color: #958bff75;
-}
-.studio .workers div {
-  color: #74e9d8;
-  border-color: #68ffe836;
-  padding: 10px 15px;
-}
-.studio .flow {
-  flex: auto;
-  gap: 16px;
-}
-.studio .flow i {
-  position: relative;
-  overflow: hidden;
-  height: 2px;
-  background: #73bbff30;
-}
-.studio .flow i:after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent 30%, #66dfff);
-  animation: packets 1.8s linear infinite;
-}
-.studio .flow i:nth-child(even):after {
-  animation-delay: -0.8s;
-}
-.studio .flow i:nth-child(3):after {
-  animation-delay: -1.3s;
-}
-@keyframes packets {
-  from {
-    transform: translateX(-100%);
+@media(min-width: 940px) {
+  .studio .hardware > div:first-child {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 30px;
   }
-  to {
-    transform: translateX(100%);
-  }
+  .studio .hardware h3 { margin-top: 0; }
 }
 .studio .notes {
   margin-top: 50px;
@@ -999,7 +932,7 @@ body:has(.studio dialog[open]) {
     font-size: 11px;
   }
   .studio .hardware p {
-    min-height: 10em;
+    min-height: 0;
   }
   .studio .notes,
   .studio .engineGrid {

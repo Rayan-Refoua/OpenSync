@@ -101,6 +101,25 @@ def check_motion(browser, url, errors):
         grid.evaluate("(e,t)=>e.getAnimations({subtree:true}).forEach(a=>a.currentTime=t)",t)
         page.wait_for_timeout(90)
         grid.screenshot(path=OUT / f"engine-{t}.jpg",quality=95)
+    rack = page.locator(".rack")
+    rack.scroll_into_view_if_needed()
+    page.wait_for_timeout(600)
+    assert rack.locator(".core").count()==16
+    for mode in range(3):
+        page.locator(".hardware .switcher button").nth(mode).click()
+        assert rack.locator(".read").count()==(1 if mode==0 else 2)
+    rack.locator("select").select_option("32")
+    assert rack.locator(".core").count()==32
+    rack.screenshot(path=OUT / "rack.jpg")
+    rack.locator("button").click()
+    assert rack.evaluate("e=>e.getAnimations({subtree:true}).every(a=>a.playState!=='running')")
+    rack.locator("button").click()
+    page.set_viewport_size({"width":390,"height":920})
+    rack.screenshot(path=OUT / "rack-mobile.jpg")
+    assert rack.evaluate("e=>e.scrollWidth<=e.clientWidth")
+    page.set_viewport_size({"width":1440,"height":920})
+    grid.evaluate("e=>e.scrollIntoView({block:'center'})")
+    page.wait_for_selector(".engineGrid article svg.visible")
     toggle = grid.locator(".motionToggle")
     toggle.click()
     page.wait_for_timeout(120)
@@ -157,7 +176,7 @@ def check(url, refresh):
             page.locator(".zoom").click()
             assert page.locator("dialog").is_visible()
             page.keyboard.press("Escape")
-        for item in page.locator(".hardware button").all():
+        for item in page.locator(".hardware .switcher button").all():
             item.click()
             assert item.get_attribute("aria-pressed") == "true"
         page.locator("#elapsed").press("End")

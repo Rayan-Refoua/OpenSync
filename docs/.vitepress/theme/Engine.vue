@@ -1,8 +1,9 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { withBase } from 'vitepress'
+import ResourceFlow from './ResourceFlow.vue'
 import EngineDiagrams from './EngineDiagrams.vue'
-import { Cpu, HardDrive, Database, ListChecks, Maximize, Fingerprint, ArrowUpRight } from 'lucide-vue-next'
+import { Cpu, ListChecks, Maximize, Fingerprint, ArrowUpRight } from 'lucide-vue-next'
 
 defineEmits(['expand'])
 const drives = [
@@ -82,8 +83,8 @@ const drive = computed(() => drives[driveIndex.value])
         <h2>Keep the cores busy.<br />Go easy on the disk.</h2>
       </div>
       <p>
-        OpenSync splits long recordings into blocks for parallel fingerprinting. It controls disk access
-        separately, so a slow drive can feed several CPU workers from buffered audio.
+        With automatic workers, OpenSync uses all available logical cores. It divides long recordings into
+        blocks so multiple workers can fingerprint one file while the next block streams into memory.
       </p>
     </div>
     <div class="hardware enter">
@@ -103,17 +104,7 @@ const drive = computed(() => drives[driveIndex.value])
           <p>{{ drive.text }}</p>
         </div>
       </div>
-      <div class="schema" aria-hidden="true" :key="drive.label">
-        <div class="diskStack">
-          <div v-for="name in drive.sources" :key="name" class="chip"><HardDrive />{{ name }}</div>
-        </div>
-        <div class="flow"><i v-for="n in driveIndex ? 2 : 1" :key="n"></i></div>
-        <div class="chip ram"><Database />Buffer</div>
-        <div class="flow"><i v-for="n in 4" :key="n"></i></div>
-        <div class="workers">
-          <div v-for="n in 4" :key="n"><Cpu /> Worker {{ n }}</div>
-        </div>
-      </div>
+      <ResourceFlow :mode="driveIndex" />
     </div>
     <div class="notes">
       <div>
