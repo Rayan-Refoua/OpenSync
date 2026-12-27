@@ -229,5 +229,6 @@ onBeforeUnmount(() => {
     width: min(100%, 480px);
     margin-bottom: 20px;
   }
+  .artwork button { bottom: -20px; }
 }
 </style>
