@@ -35,6 +35,7 @@ const navigation = [
   ['Engine', 'engine'],
   ['Performance', 'performance'],
   ['Compare', 'compare'],
+  ['Contribute', 'contribute'],
 ]
 const menu = ref(false)
 const current = ref(0)

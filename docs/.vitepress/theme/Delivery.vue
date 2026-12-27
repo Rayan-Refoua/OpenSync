@@ -1,4 +1,5 @@
 <script setup>
+import Contribute from './Contribute.vue'
 import { ref } from 'vue'
 import { withBase } from 'vitepress'
 import {
@@ -176,6 +177,7 @@ async function copyCommand() {
     </div>
   </section>
 
+  <Contribute :repo="repo" />
   <section id="download" class="ending">
     <div class="wrap">
       <img :src="withBase('/mark.svg')" width="82" height="67" alt="" />
