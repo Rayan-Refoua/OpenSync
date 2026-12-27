@@ -395,7 +395,7 @@ go test ./...
 OpenSync includes a deterministic synthetic acceptance benchmark:
 
 ```bash
-go run ./cmd/opensync benchmark --output acceptance --profile quick
+go run ./cmd/opensync benchmark --output acceptance --profile quick --gate regression
 ```
 
 The benchmark produces machine-readable and human-readable reports.
@@ -404,7 +404,7 @@ It exercises acoustic matching, ambiguity handling, timing behavior, and reprodu
 
 The full profile includes longer-duration timing fixtures and requires additional resources.
 
-**Current status:** The acceptance benchmark is advisory and known capability gaps remain. The recorded baseline is not a passing production-accuracy claim. Passing unit tests does not establish synchronization accuracy, and synthetic benchmark success does not guarantee correct matching on arbitrary real-world recordings.
+**Current status:** CI requires the synthetic regression checks. Release readiness also needs independently reviewed recordings and an editor round trip. The recorded baseline is not a passing production-accuracy claim. Passing unit tests does not establish synchronization accuracy, and synthetic benchmark success does not guarantee correct matching on arbitrary real-world recordings.
 
 Read [Engine acceptance](docs/ENGINE-ACCEPTANCE.md) for the benchmark contract, error thresholds, known limitations, and interpretation of readiness results.
 

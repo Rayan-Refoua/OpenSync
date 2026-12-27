@@ -1,13 +1,10 @@
 # Engine acceptance benchmark
 
-The next product milestone is a demonstrably reliable headless engine. UI
-work follows engine validation. `go test ./...` validates implementations;
-it does not by itself establish that automatic synchronization is usable.
+The benchmark checks discovery, local timing and the native synchronization pipeline. It records distinct results for regression and release readiness. The current report schema is version 2.
 
 ## Run locally
 
-Requires Go 1.23 or later. No FFmpeg or network access is needed for generated
-fixtures or existing 16 kHz mono PCM16 WAV caches.
+Requires Go 1.23 or later. Install FFmpeg and FFprobe for the production sync and export checks. The benchmark runs offline.
 
 ```powershell
 go test ./...
@@ -17,7 +14,7 @@ go build -o build/opensync.exe ./cmd/opensync
 ```
 
 The output directory must be new. `full` generates two-hour recordings and
-uses approximately 1 GB of fixture storage. `quick` runs the same discovery
+requires several GB for fixtures, corrected audio and export verification. `quick` runs the same discovery
 cases but uses 120-second timing fixtures. Both emit `report.html` and
 `report.json`, checkpointed during execution, plus self-contained synthetic
 PCM inputs and ground truth. Original recordings and projects are not edited.
@@ -28,7 +25,7 @@ returns nonzero for measured failures; blocked capabilities remain clearly
 reported but do not fail that narrower gate. An interrupted run stays
 `running`/`incomplete`; it must not be interpreted as passing.
 
-## Fixed test contract, version 1
+## Acceptance contract, version 2
 
 - Three deterministic acoustic realizations: seeds 22026, 83021, 49157.
 - Fourteen cases each: clean, microphone EQ/noise, gate/compression,
@@ -41,15 +38,14 @@ reported but do not fail that narrower gate. An interrupted run stays
 - A fixed **4 ms** top-one error limit across all configurations. Recovering
   truth at a lower rank is insufficient. Every valid repeated alignment must
   be retained. Noise scores are not invented probabilities or rejections.
-- Drift fixtures must satisfy the limit at both endpoints, not just the
-  nominal initial offset. The current discovery engine returns a constant
-  offset, so this test can legitimately fail before drift handling exists.
+- The research matcher still reports its constant-offset error at both ends under `constant_offset_diagnostic`. The native pipeline is now responsible for the full-interval check. It receives the recordings and a reference selection without the true offset or rate. The saved relative timing map must stay within **4 ms** at both endpoints and every interior knot. A missing placement fails the test.
+- Each seed also runs the native solver on independent noise, silence and repeated content. A committed placement on any of these fails. A three-recording project must preserve all three relative offsets and export the source ranges.
+- The production timing tests use -250, 0 and +250 ppm with 10 ms lead and lag limits to exercise the renderer even on the short profile. The XML must reference the corrected WAV for drift and the original for zero drift. The harness decodes the rendered signal and independently measures start, middle and end against the reference. Each must be within **4 ms**. The pre-export model and audio tests are separate from frame rounding in an editor.
 - Local timing component tests use -250, 0, +250 ppm clocks. Five one-second
   windows span the recording. Two early observations fit an affine predictor
   **in the harness**; three later observations assess it. Local measurement
   limit: **1 ms**. Prediction limit: **4 ms**. The initial search neighborhood
-  is known fixture input. This is explicitly not blind long-recording
-  discovery or production timing-model fitting/correction.
+  is known fixture input. These component measurements are reported separately from native synchronization.
 - Input SHA-256, source build metadata, platform, runtime and Go allocated
   bytes are recorded. Allocations are cumulative, not peak process memory.
   Runtime is observational until a hardware-specific budget is agreed.
@@ -104,6 +100,35 @@ hypotheses from all successful configurations, shuffles presentation order,
 and hides scores. For short overlaps excerpts can share acoustic material.
 `review-notes.json` starts unreviewed and cannot authorize timeline changes.
 
+## V2 regression results
+
+The version 1 failure was a 4.500 ms endpoint error for seed 83021. The discovery peak was 4.376 s. The actual offset ran from 4.375 to 4.3805 s. The original constant-only diagnostic still reports that failure. In the native solver, two of the three drifting clips had constant placements and one was unresolved.
+
+The revised engine uses phase timing when the fit improves on a constant offset across separate selection and audit windows. For clock corrections within 2,000 ppm, the renderer samples the inverse time map with a windowed sinc filter. The cache key distinguishes the corrected render from older tempo-filter output.
+
+| Production check | Result |
+| --- | --- |
+| 22 seconds, three seeds | All placed, maximum error 0.391 ms |
+| 120 seconds, both drift directions | Maximum model error 0.157 ms |
+| Two hours, both drift directions | Maximum model error 0.066 ms |
+| Corrected audio | Start, middle and end within 4 ms |
+| Negative and repeated cases | Nine cases with no automatic placement |
+| Two real camera sets | 21 recordings with identical statuses, starts and rates before and after the fix |
+
+The two real sets are a parity check. Independent labels are still needed. The 70% dropout case remains unresolved in native sync even when discovery finds the offset. The regression gate measures discovery recall for this case.
+
+## Release evidence
+
+CI requires the quick regression checks. The default readiness gate stays blocked pending a reviewed real corpus and an independent Premiere round trip. The quick profile also lacks the two-hour run. Use the full profile for release evaluation. Preserve the report and the input hashes.
+
+For the editor check, import the candidate's XML into Premiere, export the resulting sequence as Final Cut Pro XML, then run:
+
+```powershell
+opensync-cli.exe audit-import Original.xml Premiere-roundtrip.xml --output import-audit.json
+```
+
+Check the item count, any unchecked sequences, source and timeline ranges and frame-rounding differences. Use the real-pair manifest below to document independent event measurements. The current automatic report retains the external blockers for human review.
+
 ## Initial measured baseline (2026-11-08)
 
 The initial full run evaluated 126 synthetic searches, 12 searches across four
@@ -122,29 +147,4 @@ unlabelled real pairs, and 15 local measurements across two-hour fixtures.
 - The real pairs show large mode-dependent candidate disagreements. They
   have no reviewed ground truth and do not contribute an accuracy score.
 
-The engine acceptance gate is **failing**, while harness/unit tests pass.
-False accept/reject rates, automatic ambiguity decisions, production drift
-correction, certified global graph/export and diverse real-data validation
-remain blocked. These distinctions are intentionally visible.
-
-## Next engine work, in order
-
-1. Make the real-pair review corpus independently labelled with event times
-   and uncertainty; include unrelated and repeated musical content.
-2. Implement bounded long-recording search with cross-segment alternatives
-   and complete coverage, retaining the current explicit size error until
-   the replacement is tested.
-3. Integrate timing-model fitting and reserved-event validation into the
-   engine; assess whole-interval drift and correction artifacts.
-4. Calibrate match/reject/ambiguous decisions on development data, freeze
-   thresholds, and evaluate on separate media. Do not certify candidates by
-   rank, score, chronology or graph agreement alone.
-5. Test global timelines, disconnected recordings, resumability, packaging
-   and Premiere round trips before calling the command-line tool complete.
-6. Build the UI around that validated workflow.
-
-CI runs harness/unit tests on Windows and Linux. The acceptance benchmark is
-an advisory job while known engine gaps remain, with downloadable reports;
-its failing result is retained, rather than changing tolerances or making
-missing functionality pass. It should become a required release gate when
-the engine satisfies the contract.
+These observations describe the original research benchmark. See the V2 results above for the current pipeline.

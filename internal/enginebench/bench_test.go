@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"opensync/internal/autosync"
 	"opensync/internal/researchmatch"
 	"opensync/internal/syntheticbench"
 )
@@ -52,7 +53,7 @@ func TestNegativeAndUnreviewedAreNotAccuracySuccesses(t *testing.T) {
 	for _, peaks := range [][]researchmatch.Peak{nil, {{OffsetNS: 4e9, Score: 0.99}}} {
 		r := Run{Label: "unrelated", Peaks: peaks}
 		Score(&r, false)
-		if statusOf(t, r.Checks, "automatic_negative_rejection") != "blocked" {
+		if statusOf(t, r.Checks, "negative_discovery") != "observation" {
 			t.Fatal("unimplemented rejection claimed")
 		}
 		Score(&r, true)
@@ -81,6 +82,31 @@ func TestRegressionAndReadinessGatesDiffer(t *testing.T) {
 	Summarize(&r)
 	if r.RegressionStatus != "fail" || r.ReadinessStatus != "fail" {
 		t.Fatal("primary failure hidden")
+	}
+}
+
+func TestProductionFailureStopsBothGates(t *testing.T) {
+	r := Report{Production: []productionRun{{Checks: []Check{{Status: "fail"}}}}}
+	Summarize(&r)
+	if r.RegressionStatus != "fail" || r.ReadinessStatus != "fail" {
+		t.Fatal("native failure hidden")
+	}
+}
+
+func TestClockScoringChecksInteriorAndRequiresSupport(t *testing.T) {
+	a := autosync.TimeModel{Resolved: true, ComponentSize: 2, Component: 1, Knots: []autosync.TimePoint{{0, 0}, {26, 26}}}
+	b := a
+	b.Knots = []autosync.TimePoint{{0, 1}, {5, 6.005}, {10, 11}}
+	if scoreClock(a, b, 10, 1, 0).Status != "fail" {
+		t.Fatal("interior error hidden")
+	}
+	b.Knots[1][1] = 6
+	if scoreClock(a, b, 10, 1, 0).Status != "pass" {
+		t.Fatal("correct map rejected")
+	}
+	b.Resolved = false
+	if scoreClock(a, b, 10, 1, 0).Status != "fail" {
+		t.Fatal("unresolved pair scored as a match")
 	}
 }
 

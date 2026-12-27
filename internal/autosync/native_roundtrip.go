@@ -102,6 +102,29 @@ func importSnapshot(path string) (map[string][]importItem, error) {
 	}
 	return sequences, nil
 }
+
+// ExportedAudioPaths resolves actual sequence clip references through master
+// clips. A source that appears only in a bin is not on the exported timeline.
+func ExportedAudioPaths(path string) (map[string]bool, error) {
+	sequences, err := importSnapshot(path)
+	if err != nil {
+		return nil, err
+	}
+	paths := map[string]bool{}
+	for _, items := range sequences {
+		for _, item := range items {
+			if item.Kind == "audio" && item.End > item.Start && item.Out > item.In {
+				source := item.Source
+				if len(source) > 2 && source[0] == '/' && source[2] == ':' {
+					source = source[1:]
+				}
+				paths[source] = true
+			}
+		}
+	}
+	return paths, nil
+}
+
 func NativeAuditImportCommand(args []string) error {
 	if len(args) < 2 {
 		return fmt.Errorf("audit-import needs original XML and Premiere roundtrip XML")
