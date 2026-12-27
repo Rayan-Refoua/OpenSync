@@ -6,4 +6,4 @@ Premiere-compatible FCP7 XML is an interchange timeline. Export translates the p
 
 Analysis caching is disabled by default. Explicit cache mode saves reusable analysis and checkpoints for later runs. It does not copy original media. A completed project can be opened independently of a transient in-memory analysis run.
 
-Other NLE interchange formats are planned. Consult the current [delivery policy](../DELIVERY-POLICY.md) and [native Go migration notes](../NATIVE-GO-MIGRATION.md) for supported options and limitations.
+OpenTimelineIO (.otio) export references external media. The separate-sequence option puts unmatched clips into OpenSync-Unresolved.otio. Verify channel assignments and linked editing in your importer. Consult the current [delivery policy](../DELIVERY-POLICY.md) and [native Go migration notes](../NATIVE-GO-MIGRATION.md) for supported options and limitations.

@@ -1,6 +1,6 @@
 # Testing and limitations
 
-OpenSync is a public alpha. The engine acceptance benchmark is advisory and has known gaps. Premiere XML has structural checks but has not been certified for every Premiere version and media type.
+OpenSync offers stable and preview builds. The engine acceptance benchmark is advisory and has known gaps. Premiere XML has structural checks but has not been certified for every Premiere version and media type.
 
 Validation spans unit tests for timing, graph and DSP behavior, synthetic fixtures with known timing, FFmpeg integration tests, real-world projects, structural XML audits, and actual editor import checks. Each layer answers a different question. Another synchronizer's output is a comparison reference and may contain errors.
 

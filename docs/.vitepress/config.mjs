@@ -1,10 +1,52 @@
 import { defineConfig } from 'vitepress'
 
+const origin = 'https://rayan-refoua.github.io/OpenSync/'
+const app = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'OpenSync',
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'Windows x64',
+  url: origin,
+  image: origin + 'studio/timeline.webp',
+  description: 'Open-source multicamera synchronization workstation for aligning video and sound, reviewing placements and exporting Premiere XML or OpenTimelineIO.',
+  softwareVersion: '0.2.0',
+  downloadUrl: 'https://github.com/Rayan-Refoua/OpenSync/releases/tag/v0.2.0',
+  license: 'https://www.gnu.org/licenses/gpl-3.0.html',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }
+}
+
 export default defineConfig({
   title: 'OpenSync',
   description: 'OpenSync documentation',
   base: '/OpenSync/',
   cleanUrls: false,
+  shouldPreload: link => !link.includes('/tracks.'),
+  lang: 'en-US',
+  sitemap: {
+    hostname: origin,
+    transformItems: items => items.filter(item => !item.url.endsWith('404.html'))
+  },
+  head: [['link', { rel: 'icon', href: '/OpenSync/mark.svg' }]],
+  transformHead({ pageData }) {
+    if (pageData.isNotFound) return []
+    const path = pageData.relativePath.replace(/index[.]md$/, '').replace(/[.]md$/, '.html')
+    const url = new URL(path, origin).href
+    const tags = [
+      ['link', { rel: 'canonical', href: url }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: pageData.title }],
+      ['meta', { property: 'og:type', content: 'website' }],
+      ['meta', { property: 'og:image', content: origin + 'studio/share.jpg' }],
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }]
+    ]
+    if (!path) tags.push(
+      ['meta', { property: 'og:description', content: pageData.description }],
+      ['meta', { name: 'theme-color', content: '#080c14' }],
+      ['script', { type: 'application/ld+json' }, JSON.stringify(app)]
+    )
+    return tags
+  },
   themeConfig: {
     search: { provider: 'local' },
     nav: [

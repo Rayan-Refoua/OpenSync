@@ -1,5 +1,6 @@
 """Capture the real OpenSync frontend using generated, public-safe media."""
 
+import argparse
 import json
 import math
 import os
@@ -22,7 +23,12 @@ def run(*args):
 
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site", action="store_true", help="use the concert artwork and capture the website tour")
+    args = parser.parse_args()
+    site = ROOT / "docs" / "public" / "studio"
+    output = site if args.site else OUT
+    output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="opensync-screenshots-") as tmp:
         work = Path(tmp)
         audio = work / "master.wav"
@@ -56,21 +62,20 @@ def main():
             path = work / folder / name
             path.parent.mkdir(exist_ok=True)
             if pattern:
+                picture = ["-f", "lavfi", "-i", f"{pattern}=size=480x270:rate=25"]
+                if args.site:
+                    # Each camera uses a different strip of the generated concert scene.
+                    top = {"Camera A": 415, "Camera B": 4, "Camera C": 857}[folder]
+                    picture = ["-loop", "1", "-i", site / "session.webp"]
                 run(
-                    "ffmpeg",
-                    "-v",
-                    "error",
-                    "-y",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    f"{pattern}=size=480x270:rate=25",
+                    "ffmpeg", "-v", "error", "-y", *picture,
                     "-ss",
                     start,
                     "-i",
                     audio,
                     "-t",
                     duration,
+                    *(["-vf", f"crop=704:396:274:{top},scale=640:360"] if args.site else []),
                     "-c:v",
                     "libx264",
                     "-preset",
@@ -146,7 +151,7 @@ def main():
                     p.name='Demo session · generated media'; p.path='Demo.opensync'; p.duration=54;
                     p.tracks=[{id:'a',kind:'video',name:'Camera A',clips:[0]},{id:'b',kind:'video',name:'Camera B',clips:[1,2]},{id:'c',kind:'video',name:'Camera C',clips:[3]},{id:'d',kind:'audio',name:'Field recorder',clips:[4]}];
                     p.clips.forEach((c,i)=>{const a=specs[i][2];c.start=a;c.end=a+c.duration;c.mapping=[[0,a],[c.duration,c.end]];c.track=[0,1,1,2,3][i];c.state='provisional';c.status='provisional_demo_placement';});
-                    p.manualCandidates=[{id:'demo-a',reference:0,query:1,shift:4,status:'provisional_demo_candidate',canAccept:true},{id:'demo-b',reference:0,query:3,shift:9,status:'provisional_demo_candidate',canAccept:true}];p.clips[1].reviewCount=1;p.clips[3].reviewCount=1;
+                    p.manualCandidates=[{id:'demo-a',reference:0,query:1,shift:4,status:'corroboration_required',canAccept:false},{id:'demo-b',reference:0,query:3,shift:9,status:'competing_event_reference_coverage',canAccept:true}];p.clips[1].reviewCount=1;p.clips[3].reviewCount=1;
                     const config={mode:'chronological',resources:{memoryMiB:4096,workers:0,background:'balanced',decodeWorkers:2,thumbnailWorkers:1,maxVideoFeeds:4},shortcuts:{},layout:{position:'right',rows:3,columns:1},analysis:{}};
                     const status={events:[],stage:'Demo project',detail:'Generated media · illustrative placements',inputs:5,running:false,generation:p.generation,visualization:{cacheBytes:0,active:0}};
                     window.go={main:{App:{GetSettings:async()=>config,DefaultSettings:async()=>config,Status:async()=>status,GetProject:async()=>p}}};
@@ -155,19 +160,19 @@ def main():
                     specs,
                 )
                 page.wait_for_timeout(4500)
-                page.screenshot(path=str(OUT / "timeline.jpg"), type="jpeg", quality=92)
+                page.screenshot(path=str(output / "timeline.jpg"), type="jpeg", quality=92)
                 page.locator("[data-step=sync]").click()
                 page.locator("#syncSetup").click()
                 page.wait_for_timeout(300)
                 page.screenshot(
-                    path=str(OUT / "synchronization-setup.jpg"), type="jpeg", quality=92
+                    path=str(output / "synchronization-setup.jpg"), type="jpeg", quality=92
                 )
                 page.locator("#closeSyncSetup").click()
                 page.locator("[data-step=review]").click()
                 page.locator("#openMatchReview").click()
                 page.wait_for_timeout(5000)
                 page.screenshot(
-                    path=str(OUT / "match-review.jpg"), type="jpeg", quality=92
+                    path=str(output / "match-review.jpg"), type="jpeg", quality=92
                 )
                 page.locator("#matchReviewDialog").evaluate(
                     "(e)=>e.close()"
@@ -178,9 +183,15 @@ def main():
                 page.locator("#exportSettings").click()
                 page.wait_for_timeout(300)
                 page.screenshot(
-                    path=str(OUT / "export-options.jpg"), type="jpeg", quality=92
+                    path=str(output / "export-options.jpg"), type="jpeg", quality=92
                 )
                 browser.close()
+            if args.site:
+                for name in ("timeline", "match-review", "export-options", "synchronization-setup"):
+                    capture = output / (name + ".jpg")
+                    run("ffmpeg", "-loglevel", "error", "-y", "-i", capture,
+                        "-c:v", "libwebp", "-q:v", 94, capture.with_suffix(".webp"))
+                    capture.unlink()
         finally:
             proc.terminate()
             proc.wait(timeout=10)

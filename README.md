@@ -26,6 +26,8 @@ The project combines a native synchronization engine with a desktop timeline for
 
 ---
 
+[Explore the workstation](https://rayan-refoua.github.io/OpenSync/) | [Read the workflow guide](https://rayan-refoua.github.io/OpenSync/guide/workflow.html)
+
 ## Screenshots
 
 The Windows workstation includes a multitrack waveform timeline, synchronized camera monitor, recording inspector, match review and export controls. These screenshots use generated demo media and illustrative provisional placements.
