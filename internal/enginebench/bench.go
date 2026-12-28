@@ -66,6 +66,7 @@ type Run struct {
 	Configuration        string               `json:"configuration"`
 	Label                string               `json:"label"`
 	ExpectedOffsetsNS    []int64              `json:"expected_offsets_ns"`
+	ConstantDiagnostic   *Check               `json:"constant_offset_diagnostic,omitempty"`
 	Peaks                []researchmatch.Peak `json:"peaks"`
 	TopErrorMS           *float64             `json:"top_error_ms"`
 	AlternativesFound    int                  `json:"alternatives_found"`
@@ -96,6 +97,7 @@ type TimingRun struct {
 }
 
 type Report struct {
+	Production           []productionRun   `json:"production"`
 	Version              int               `json:"version"`
 	Status               string            `json:"status"`
 	RegressionStatus     string            `json:"regression_status"`
@@ -143,7 +145,7 @@ func Score(run *Run, silence bool) {
 		if silence {
 			run.Checks = append(run.Checks, check("silence_has_no_candidates", len(run.Peaks) == 0, fmt.Sprintf("%d candidates", len(run.Peaks))))
 		}
-		run.Checks = append(run.Checks, Check{"automatic_negative_rejection", "blocked", "Engine returns discovery candidates only; no calibrated accept/reject decision exists"})
+		run.Checks = append(run.Checks, Check{"negative_discovery", "observation", "Candidate scores are not placement decisions. See the production checks for automatic rejection."})
 		return
 	}
 	run.AlternativesExpected = len(run.ExpectedOffsetsNS)
@@ -377,6 +379,12 @@ func Summarize(r *Report) {
 			}
 		}
 	}
+	for _, run := range r.Production {
+		for _, c := range run.Checks {
+			failed = failed || c.Status == "fail"
+			blocked = blocked || c.Status == "blocked"
+		}
+	}
 	for _, run := range r.Timing {
 		for _, c := range run.Checks {
 			failed = failed || c.Status == "fail"
@@ -402,10 +410,10 @@ func Summarize(r *Report) {
 }
 
 func Execute(opts Options) (Report, error) {
-	r := Report{Version: 1, Status: "running", RegressionStatus: "incomplete", ReadinessStatus: "incomplete", Profile: opts.Profile, PrimaryConfiguration: PrimaryMode, StartedUTC: time.Now().UTC().Format(time.RFC3339), GoVersion: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Build: map[string]string{}, Seeds: []int64{22026, 83021, 49157}, Inputs: []FileIdentity{}, Runs: []Run{}, Timing: []TimingRun{}, Checks: []Check{}, Limitations: []string{
+	r := Report{Version: 2, Status: "running", RegressionStatus: "incomplete", ReadinessStatus: "incomplete", Profile: opts.Profile, PrimaryConfiguration: PrimaryMode, StartedUTC: time.Now().UTC().Format(time.RFC3339), GoVersion: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Build: map[string]string{}, Seeds: []int64{22026, 83021, 49157}, Inputs: []FileIdentity{}, Runs: []Run{}, Timing: []TimingRun{}, Checks: []Check{}, Limitations: []string{
 		"Seeds vary acoustic noise within one procedural signal family; this is not diverse real-world validation.",
 		"Full-range discovery sees the entire synthetic clip. Labels are scoring-only; no claim of held-out acoustic certification.",
-		"Timing tests exercise local measurement and a harness affine fit, not production drift fitting, correction or export.",
+		"Local timing measurements and the harness affine fit are separate from production sync, correction and export checks.",
 		"Allocated bytes are total Go allocations, not peak process memory. Runtime is observational and machine-dependent.",
 		"Comparison configurations do not affect the nominated primary regression gate; all failures remain visible.",
 	}}
@@ -498,13 +506,20 @@ func Execute(opts Options) (Report, error) {
 						v := float64(rows[i].Peaks[0].OffsetNS)
 						maxErr = math.Max(math.Abs(v-4375000000), math.Abs(v-(4375000000+22*250000))) / 1e6
 					}
-					rows[i].Checks = append(rows[i].Checks, check("constant_offset_full_interval", maxErr <= OffsetToleranceMS, fmt.Sprintf("endpoints max %.3f ms; limit 4 ms", maxErr)))
+					diagnostic := check("constant_offset_full_interval", maxErr <= OffsetToleranceMS, fmt.Sprintf("endpoints max %.3f ms; limit 4 ms", maxErr))
+					// Preserve the constant-only result separately. The production
+					// timing map is scored at both ends and all intermediate knots.
+					rows[i].ConstantDiagnostic = &diagnostic
 				}
 			}
 			r.Runs = append(r.Runs, rows...)
 			if e = checkpoint(); e != nil {
 				return r, e
 			}
+		}
+		r.Production = append(r.Production, productionCases(opts.Output, dataset, dir, cases)...)
+		if e = checkpoint(); e != nil {
+			return r, e
 		}
 	}
 	seconds := 120
@@ -525,6 +540,7 @@ func Execute(opts Options) (Report, error) {
 		}
 		fmt.Fprintf(progress, "BENCH local timing / %s\n", fixture.Name)
 		r.Timing = append(r.Timing, runTiming(timingDir, fixture))
+		r.Production = append(r.Production, productionTiming(opts.Output, timingDir, fixture))
 		if err = checkpoint(); err != nil {
 			return r, err
 		}
@@ -551,9 +567,7 @@ func Execute(opts Options) (Report, error) {
 		}
 	}
 	r.Checks = append(r.Checks,
-		Check{"automatic_match_reject_policy", "blocked", "No calibrated engine decision policy; false-accept/false-reject rates cannot be computed from candidate scores"},
-		Check{"end_to_end_drift_correction", "blocked", "No production drift correction tested; local measurement success alone is insufficient"},
-		Check{"global_timeline_and_export", "blocked", "This suite does not certify a multi-recording graph or Premiere round trip"},
+		Check{"editor_round_trip", "blocked", "The three-recording graph is tested through native XML export. An independent editor import is still required"},
 		Check{"real_world_validation", "blocked", fmt.Sprintf("%d independently labelled pairs; a reviewed, diverse real corpus and negative controls are still required", reviewed)})
 	if opts.Profile == "quick" {
 		r.Checks = append(r.Checks, Check{"multi_hour_timing", "blocked", "Quick profile uses 120 seconds; run full for two-hour local timing"})

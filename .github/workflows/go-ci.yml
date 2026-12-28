@@ -109,9 +109,8 @@ jobs:
         run: python -m unittest discover -s tests -p test_acoustic_context.py
 
   acceptance:
-    name: Engine acceptance (advisory until engine gaps close)
+    name: Engine regression and readiness report
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -119,8 +118,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Run fixed acceptance contract
-        run: go run ./cmd/opensync benchmark --output acceptance --profile quick
+      - name: Install FFmpeg for the native pipeline
+        run: sudo apt-get update && sudo apt-get install --yes ffmpeg
+      - name: Require synthetic regression checks
+        run: go run ./cmd/opensync benchmark --output acceptance --profile quick --gate regression
       - name: Publish acceptance status
         if: always()
         shell: bash
@@ -130,7 +131,7 @@ jobs:
           import json, os
           report = json.load(open('acceptance/report.json'))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
-              out.write(f"Engine acceptance: {report['status']}\n\nRegression: **{report['regression_status']}**\n\nReadiness: **{report['readiness_status']}**\n\nThis job is advisory while known engine gaps remain. Download the full report artifact.\n")
+              out.write(f"Engine acceptance: {report['status']}\n\nRegression: **{report['regression_status']}**\n\nReadiness: **{report['readiness_status']}**\n\nRegression is required. Readiness also requires external evidence. Download the report artifact.\n")
           PY
           fi
       - uses: actions/upload-artifact@v4

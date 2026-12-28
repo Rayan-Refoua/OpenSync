@@ -37,7 +37,7 @@ func writeReport(dir string, report Report) error {
 var reportTemplate = template.Must(template.New("report").Funcs(template.FuncMap{
 	"milliseconds": func(value *float64) string {
 		if value == nil {
-			return "—"
+			return "â€”"
 		}
 		return fmt.Sprintf("%.3f ms", *value)
 	},
@@ -54,8 +54,11 @@ body{margin:0;background:#10151e;color:#e9edf3;font:15px/1.6 system-ui,sans-seri
 <h2>Readiness requirements</h2><table><tr><th>Requirement</th><th>Status</th><th>Evidence or missing work</th></tr>{{range .Checks}}<tr><td>{{.Name}}</td><td class="{{.Status}}">{{.Status}}</td><td>{{.Detail}}</td></tr>{{end}}</table>
 <h2>Discovery accuracy and alternatives</h2><p>A correct answer at a lower rank does not pass the top-one check. Every declared valid repeated-content alignment must appear. Negative audio is never declared rejected solely because its score is small.</p>
 <div class="scroll"><table><tr><th>Dataset / case</th><th>Configuration</th><th>Top error</th><th>Valid alternatives</th><th>Runtime / allocations</th><th>Checks</th></tr>
-{{range .Runs}}<tr><td>{{.Dataset}}<br><strong>{{.Scenario}}</strong><br><small>{{.Label}}</small></td><td>{{.Configuration}}</td><td>{{milliseconds .TopErrorMS}}</td><td>{{.AlternativesFound}} / {{.AlternativesExpected}}</td><td>{{printf "%.3f" .ElapsedSeconds}} s<br><small>{{.AllocatedBytes}} bytes allocated</small></td><td>{{range .Checks}}<div class="{{.Status}}">{{.Status}} · {{.Name}}</div><small>{{.Detail}}</small>{{end}}{{if .Error}}<p class="fail">{{.Error}}</p>{{end}}<details><summary>Candidate offsets (seconds)</summary>{{range .Peaks}}<div>{{printf "%+.6f" .OffsetSeconds}} · score {{printf "%.5f" .Score}} · overlap {{printf "%.2f" .OverlapSeconds}} s</div>{{end}}</details></td></tr>
+{{range .Runs}}<tr><td>{{.Dataset}}<br><strong>{{.Scenario}}</strong><br><small>{{.Label}}</small></td><td>{{.Configuration}}</td><td>{{milliseconds .TopErrorMS}}</td><td>{{.AlternativesFound}} / {{.AlternativesExpected}}</td><td>{{printf "%.3f" .ElapsedSeconds}} s<br><small>{{.AllocatedBytes}} bytes allocated</small></td><td>{{range .Checks}}<div class="{{.Status}}">{{.Status}} · {{.Name}}</div><small>{{.Detail}}</small>{{end}}{{with .ConstantDiagnostic}}<div class="{{.Status}}">Constant offset only · {{.Status}}</div><small>{{.Detail}} · comparison only</small>{{end}}{{if .Error}}<p class="fail">{{.Error}}</p>{{end}}<details><summary>Candidate offsets (seconds)</summary>{{range .Peaks}}<div>{{printf "%+.6f" .OffsetSeconds}} · score {{printf "%.5f" .Score}} · overlap {{printf "%.2f" .OverlapSeconds}} s</div>{{end}}</details></td></tr>
 {{end}}</table></div>
+<h2>Production sync and export</h2><p>Native projects use the source recordings and a reference selection. Drift tests use 10 ms lead and lag limits to exercise correction. The 4 ms model limit applies before editor frame rounding.</p>
+<table><tr><th>Dataset</th><th>Case</th><th>Placement</th><th>Checks</th></tr>
+{{range .Production}}<tr><td>{{.Dataset}}</td><td>{{.Scenario}}</td><td>{{.Status}}</td><td>{{range .Checks}}<div class="{{.Status}}">{{.Name}} · {{.Status}}</div><small>{{.Detail}}</small>{{end}}</td></tr>{{end}}</table>
 <h2>Timing over recording duration</h2><p>Five separate one-second regions. The first two observations fit an affine predictor in the test harness; three later regions check its predictions. Truth is not used to choose validation search centers. This tests the existing local measurement component, not an implemented end-to-end drift correction pipeline.</p>
 {{range .Timing}}<h3>{{.Fixture.Name}} · {{.Fixture.DurationSeconds}} seconds</h3><p>Estimated drift {{printf "%.3f" .EstimatedDriftPPM}} ppm; true drift {{printf "%.0f" .Fixture.DriftPPM}} ppm.</p>{{range .Checks}}<div class="{{.Status}}">{{.Status}} · {{.Name}} · {{.Detail}}</div>{{end}}<table><tr><th>Query time</th><th>Role</th><th>Measurement error</th><th>Prediction error</th><th>Error</th></tr>{{range .Points}}<tr><td>{{printf "%.3f" .QuerySeconds}} s</td><td>{{.Role}}</td><td>{{printf "%.3f" .MeasurementErrorMS}} ms</td><td>{{if eq .Role "validation"}}{{printf "%.3f" .PredictionErrorMS}} ms{{else}}not scored{{end}}</td><td>{{.Error}}</td></tr>{{end}}</table>{{end}}
 <h2>Scope and limitations</h2><ul>{{range .Limitations}}<li>{{.}}</li>{{end}}</ul>

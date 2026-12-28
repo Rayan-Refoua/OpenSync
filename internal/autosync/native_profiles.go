@@ -223,6 +223,9 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 		ref, query := a.records[pair.Reference], a.records[pair.Query]
 		settings := policy.Verification
 		input := map[string]any{"version": "multilevel-profile-native-v2", "spectral_schedule": 2, "pair": pair, "sources": []string{ref.CacheSHA, query.CacheSHA}}
+		if min(query.Duration, ref.Duration) >= 12 {
+			input["phase_clock_fit"] = 1
+		}
 		adaptive := len(adaptivePairs) > 0 && adaptivePairs[i]
 		if adaptive {
 			input["adaptive_schedule"] = 2
@@ -243,7 +246,7 @@ func (a *NativeAnalyzer) runProfiles(ctx context.Context, out string, edges []*P
 		}
 		reused := false
 		for _, version := range []string{"multilevel-profile-v7", "multilevel-profile-v3"} {
-			if adaptive || settings.custom() || query.Duration >= 2 && query.Duration <= 12 {
+			if adaptive || settings.custom() || query.Duration >= 2 && query.Duration <= 12 || min(query.Duration, ref.Duration) >= 12 {
 				continue
 			}
 			if version == "multilevel-profile-v3" && (ref.Duration < 70 || query.Duration < 30) {

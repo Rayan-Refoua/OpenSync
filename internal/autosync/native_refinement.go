@@ -73,6 +73,10 @@ func (m *NativeRelationModel) predict(t float64) float64 {
 	return a[1] + (b[1]-a[1])*(t-a[0])/(b[0]-a[0])
 }
 func fitNativeModels(observations []*Measurement) []*NativeRelationModel {
+	return fitClockModels(observations, 20)
+}
+
+func fitClockModels(observations []*Measurement, minimumSpan float64) []*NativeRelationModel {
 	good := append([]*Measurement(nil), observations...)
 	sort.SliceStable(good, func(i, j int) bool { return good[i].QueryTime < good[j].QueryTime })
 	if len(good) < 2 {
@@ -85,7 +89,7 @@ func fitNativeModels(observations []*Measurement) []*NativeRelationModel {
 	}
 	models := []*NativeRelationModel{{Kind: "constant", Offset: (lo + hi) / 2}}
 	span := good[len(good)-1].QueryTime - good[0].QueryTime
-	if span >= 20 && len(good) >= 3 {
+	if span >= minimumSpan && len(good) >= 3 {
 		var slopes []float64
 		for i, a := range good {
 			for _, b := range good[i+1:] {
@@ -358,7 +362,11 @@ func (a *NativeAnalyzer) profileCandidateWindows(ref, query int, prior NativePri
 				*outputs[jobs[i].role] = append(*outputs[jobs[i].role], m)
 			}
 		}
-		evaluateNativeProfile(result)
+		if refined := preciseClockFit(result); refined != nil {
+			*result = *refined
+		} else {
+			evaluateNativeProfile(result)
+		}
 		return nil
 	}
 	if adaptive {

@@ -12,7 +12,7 @@ import (
 func benchmarkCommand(args []string) error {
 	flags := flag.NewFlagSet("benchmark", flag.ContinueOnError)
 	output := flags.String("output", "", "new output directory (required)")
-	profile := flags.String("profile", "quick", "quick: 120s local timing; full: two-hour local timing (~1 GB fixtures)")
+	profile := flags.String("profile", "quick", "quick: 120s timing; full: two-hour timing (several GB including exports)")
 	manifest := flags.String("real-manifest", "", "optional version 1 JSON real-pair manifest")
 	gate := flags.String("gate", "readiness", "readiness or regression; blockers fail readiness only")
 	if err := flags.Parse(args); err != nil {

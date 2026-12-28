@@ -66,8 +66,8 @@ def prepare(manifest_path, report_path, output):
     manifest_path, report_path, output = map(Path, (manifest_path, report_path, output))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    if manifest.get("version") != 1 or report.get("version") != 1 or report.get("status") != "completed":
-        raise ValueError("Need a version 1 manifest and completed version 1 benchmark")
+    if manifest.get("version") != 1 or report.get("version") not in (1, 2) or report.get("status") != "completed":
+        raise ValueError("Need a version 1 manifest and completed version 1 or 2 benchmark")
     identities = {os.path.normcase(str(Path(item["path"]).resolve())): item["sha256"] for item in report["inputs"]}
     # Freeze the exact reviewed inputs. A replaced cache or changed pair
     # manifest must be benchmarked again before a review packet is made.
