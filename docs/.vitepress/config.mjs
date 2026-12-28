@@ -27,7 +27,7 @@ export default defineConfig({
     hostname: origin,
     transformItems: items => items.filter(item => !item.url.endsWith('404.html'))
   },
-  head: [['link', { rel: 'icon', href: '/OpenSync/mark.svg' }]],
+  head: [['link', { rel: 'icon', href: '/OpenSync/favicon.ico' }], ['link', { rel: 'icon', href: '/OpenSync/mark.svg' }]],
   transformHead({ pageData }) {
     if (pageData.isNotFound) return []
     const path = pageData.relativePath.replace(/index[.]md$/, '').replace(/[.]md$/, '.html')
